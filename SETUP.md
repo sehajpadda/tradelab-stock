@@ -9,8 +9,17 @@ its public web config is in `index.html`; database rules are published;
 Authentication is initialized with Email/Password enabled and authorized domains
 `tradelab-stock.duckdns.org` + `sehajpadda.github.io` added (verified via the
 Identity Toolkit config API; a test sign-in with fake credentials correctly
-returned INVALID_LOGIN_CREDENTIALS). Remaining before/after merge: run the manual
-test checklist in section 9 with a real account.
+returned INVALID_LOGIN_CREDENTIALS).
+
+**Live test (2026-12-13):** registration, verification gating (unverified users
+blocked from portfolio/leaderboard/trading), wrong-password rejection, and guest
+market browsing all verified on the deployed site with a disposable account
+(deleted afterwards). US directory (31k symbols) and US quotes work. The current
+Finnhub plan does **not** include TSX directory/quotes (401/403), so TSX prices
+show UNAVAILABLE and TSX trading is blocked; TSX search falls back to Finnhub's
+search endpoint. Enabling TSX prices requires a Finnhub plan with TSX access or
+another data source. Still to test with a real verified account: verification
+email delivery, buying/selling, portfolio math, leaderboard entry (section 9).
 
 Firebase project: `tradelab-88611`
 Realtime Database: `https://tradelab-88611-default-rtdb.firebaseio.com`
