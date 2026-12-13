@@ -14,7 +14,7 @@
   .accent { color:var(--accent); }
   .danger { color:var(--danger); }
   .btn { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; border-radius:10px; padding:.6rem 1.1rem; font-weight:600; cursor:pointer; border:1px solid transparent; transition:opacity .15s, background .15s; font-size:.95rem; }
-  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .btn:disabled { opacity:.35; cursor:not-allowed; filter:grayscale(80%); }
   .btn-accent { background:var(--accent); color:#04150a; }
   .btn-danger { background:var(--danger); color:#1a0b02; }
   .btn-ghost { background:transparent; color:#e8ebf1; border-color:var(--border); }
@@ -80,7 +80,7 @@
     </nav>
     <div class="ml-auto flex items-center gap-3">
       <div class="text-right hidden sm:block">
-        <div class="muted" style="font-size:.7rem;letter-spacing:.05em">EQUITY (USD)</div>
+        <div class="muted" style="font-size:.7rem;letter-spacing:.05em" title="Equity = your cash plus the value of stocks you own">YOUR EQUITY (USD)</div>
         <div id="headerEquity" class="font-bold">—</div>
       </div>
       <span id="headerUser" class="muted text-sm hidden md:inline"></span>
@@ -95,7 +95,9 @@
   <section id="authView" class="hidden-view">
     <div class="max-w-md mx-auto card p-6 sm:p-8 mt-6">
       <h1 class="text-2xl font-extrabold mb-1">Welcome to TradeLab</h1>
-      <p class="muted text-sm mb-5">Paper-trade US &amp; TSX stocks with $100,000 in virtual credits. Educational only — no real money, ever.</p>
+      <p class="muted text-sm mb-3">Paper-trade US &amp; TSX stocks with $100,000 in virtual credits. Educational only — no real money, ever.</p>
+      <div class="notice mb-5"><strong>New here? Start here:</strong> 1) Explore as guest and tap a stock like Apple. 2) Tap any stat to learn what it means. 3) Try the Returns lab in Learn. 4) Create a free account to trade and join the leaderboard.</div>
+      <button type="button" id="guestBtnTop" class="btn btn-ghost w-full mb-5">Explore as guest — no account needed</button>
 
       <div id="setupNotice" class="notice mb-5 hidden-view"></div>
       <div id="authError" class="error-box mb-4 hidden-view" role="alert"></div>
@@ -119,6 +121,7 @@
         <div class="mb-5">
           <label class="block text-sm font-semibold mb-1" for="passwordInput">Password</label>
           <input id="passwordInput" class="input" type="password" autocomplete="current-password" placeholder="Your password">
+          <p id="passwordHint" class="muted text-xs mt-1 hidden-view">At least 6 characters — longer is better. Don't reuse your email password.</p>
         </div>
         <button type="submit" id="authSubmitBtn" class="btn btn-accent w-full">Log in</button>
       </form>
@@ -127,7 +130,7 @@
         <button type="button" id="forgotBtn" class="muted text-sm underline">Forgot password?</button>
         <button type="button" id="guestBtn" class="muted text-sm underline">Browse markets as guest</button>
       </div>
-      <p class="muted text-xs mt-5">New accounts must verify their email via a link we send before trading.</p>
+      <div class="notice mt-5 text-sm"><strong>Heads up:</strong> after creating an account we'll email you a verification link — click it to unlock trading (check spam too). You can still browse and learn while you wait.</div>
     </div>
   </section>
 
@@ -229,7 +232,7 @@
           <button type="button" id="loadMoreBtn" class="btn btn-ghost btn-sm ml-auto hidden-view">Load more</button>
         </div>
       </div>
-      <p class="muted text-xs mt-3">US quotes are labeled LIVE only after a fresh quote succeeds. TSX quotes depend on the Finnhub plan and are labeled delayed/unverified; if no valid quote is available, trading that symbol is blocked rather than using a made-up price.</p>
+      <p class="muted text-xs mt-3">LIVE = price updating right now. LAST CLOSE = market is closed, so this is the last traded price. TSX is the Toronto Stock Exchange (tickers end in .TO, prices in Canadian dollars); TSX prices aren't in our data plan yet, so they show UNAVAILABLE and can't be traded — US stocks work fully.</p>
     </section>
 
     <!-- Portfolio -->
@@ -281,7 +284,7 @@
     <section id="tab-leaderboard" class="hidden-view">
       <h1 class="text-2xl font-extrabold mb-1">Leaderboard</h1>
       <p class="muted text-sm mb-4">Ranked by portfolio equity in USD (starting balance $100,000). This is an educational, unverified competition: standings are submitted by each player's browser and are not independently validated by a server, so treat them as friendly bragging rights, not proof.</p>
-      <div id="leaderboardGuest" class="notice hidden-view mb-4">Log in with a verified account to view the leaderboard.</div>
+      <div id="leaderboardGuest" class="notice hidden-view mb-4">You're not ranked yet — create a free account to get your $100,000 and join the leaderboard.</div>
       <div class="card"><div id="leaderboardList"></div></div>
     </section>
 
@@ -289,7 +292,7 @@
     <section id="tab-social" class="hidden-view">
       <h1 class="text-2xl font-extrabold mb-1">Class &amp; Activity</h1>
       <p class="muted text-sm mb-4">See what other students are doing, earn XP and badges, and compete with your class.</p>
-      <div id="socialGuest" class="notice hidden-view mb-4">Log in with a verified account to join the class activity.</div>
+      <div id="socialGuest" class="notice hidden-view mb-4">Log in with a verified account to join the class activity. Example of what you'll see: “Maya bought 10 × NVDA”, “Jordan placed a limit order”, “Sam earned the Diversified badge”.</div>
       <div id="socialBody">
         <div class="grid md:grid-cols-2 gap-4 mb-4">
           <div class="card p-4">
@@ -342,6 +345,13 @@
           <div><label class="block text-sm font-semibold mb-1" for="labMonthly">Add monthly ($)</label>
             <input id="labMonthly" class="input" type="number" min="0" step="10" value="0"></div>
         </div>
+        <div class="grid grid-cols-2 gap-3 mt-3">
+          <div><label class="block text-sm font-semibold mb-1" for="labRateRange">Drag: yearly return</label>
+            <input id="labRateRange" type="range" min="0" max="20" step="0.5" value="8" class="w-full"></div>
+          <div><label class="block text-sm font-semibold mb-1" for="labYearsRange">Drag: years</label>
+            <input id="labYearsRange" type="range" min="1" max="50" step="1" value="20" class="w-full"></div>
+        </div>
+        <p class="muted text-xs mt-2">Real investing goes up and down — no return is guaranteed. This lab is an example to show how compounding works, not a promise.</p>
         <div id="labResult" class="mt-3 text-sm"></div>
         <div id="labBars" class="mt-3"></div>
       </div>
@@ -854,11 +864,14 @@ function setAuthMode(mode) {
   show($("usernameField"), mode === "register");
   $("authSubmitBtn").textContent = mode === "register" ? "Create account" : "Log in";
   $("passwordInput").autocomplete = mode === "register" ? "new-password" : "current-password";
+  show($("passwordHint"), mode === "register");
+  show($("forgotBtn"), mode === "login");
   setBox($("authError"), ""); setBox($("authOk"), "");
 }
 $("loginTabBtn").addEventListener("click", () => setAuthMode("login"));
 $("registerTabBtn").addEventListener("click", () => setAuthMode("register"));
 $("guestBtn").addEventListener("click", enterGuest);
+$("guestBtnTop").addEventListener("click", enterGuest);
 
 function refreshSetupNotice() {
   const problems = [];
@@ -1050,7 +1063,7 @@ async function loadFx() {
 }
 function renderFx() {
   $("fxInfo").textContent = state.fx
-    ? "1 USD = " + state.fx.rate.toFixed(4) + " CAD" + (state.fx.date ? " (" + state.fx.date + ", Frankfurter)" : " (Frankfurter)") + " · Account currency: USD"
+    ? "Exchange rate: 1 USD = " + state.fx.rate.toFixed(4) + " CAD" + (state.fx.date ? " (" + state.fx.date + ")" : "") + " · Your account is in USD"
     : (state.fxError || "FX rate loading…");
 }
 
@@ -1063,8 +1076,8 @@ function loadDirectories() {
 }
 function renderDirectoryStatus() {
   $("directoryStatus").textContent =
-    "Search US and TSX stocks by ticker or company name. Showing the watchlist until you search. " +
-    "Note: TSX prices aren't included in the current Finnhub plan, so TSX quotes show UNAVAILABLE.";
+    "Search US and TSX (Toronto) stocks by ticker or company name — try “Nike” or “AAPL”. Showing popular stocks until you search. " +
+    "TSX prices aren't in our data plan yet, so Toronto stocks show UNAVAILABLE for now.";
   show($("directoryError"), false);
 }
 let searchTimer = null;
@@ -1090,6 +1103,7 @@ async function symbolSearch(query) {
         });
     }));
     if (state.query.trim().toUpperCase() === query.trim().toUpperCase()) {
+      state.searching = false;
       state.searchResults = batches.flat();
       renderStockList();
       refreshQuotes(false);
@@ -1227,6 +1241,8 @@ $("searchInput").addEventListener("input", (e) => {
   state.query = e.target.value;
   state.renderLimit = 100;
   state.searchResults = [];
+  state.searching = state.query.trim().length >= 2;
+  if (state.query.trim()) { state.selected = null; show($("detailPanel"), false); }
   renderStockList();
   refreshQuotes(false);
   clearTimeout(searchTimer);
@@ -1243,9 +1259,11 @@ function renderStockList() {
   const visible = items.slice(0, state.renderLimit);
   list.replaceChildren();
   if (!visible.length) {
-    list.appendChild(el("div", "p-4 muted text-sm", state.query
-      ? "No symbols match your search in the loaded directory."
-      : "Nothing to show yet — the directory may still be loading."));
+    list.appendChild(el("div", "p-4 muted text-sm", state.searching
+      ? "Searching…"
+      : state.query
+        ? "No matches for “" + state.query + "”. Try the company name (like Nike) or its ticker (like NKE)."
+        : "Nothing to show yet."));
   }
   for (const item of visible) {
     const status = quoteStatus(item);
@@ -1284,6 +1302,8 @@ function selectStock(item) {
   state.selected = item;
   show($("detailPanel"), true);
   setBox($("tradeMsg"), "");
+  show($("statExplain"), false);
+  $("limitPriceInput").value = "";
   renderStockList();
   renderDetail();
   loadDetailInfo(item);
@@ -1309,7 +1329,7 @@ function renderDetail() {
     $("detailChange").className = "text-sm " + pnlClass(status.quote.change);
   } else {
     $("detailChange").textContent = item.market === "TSX"
-      ? "No TSX quote returned — your Finnhub plan may not include Canadian market data. Trading is blocked without a valid quote."
+      ? "No price available for this Toronto (TSX) stock yet — Canadian prices aren't in our data plan. You can still learn about it, but trading needs a real price, so it's blocked for now."
       : "Waiting for a valid quote…";
     $("detailChange").className = "text-sm muted";
   }
@@ -1362,10 +1382,17 @@ function updateEstimate() {
   const item = state.selected;
   const qty = Number($("qtyInput").value);
   if (!item || !Number.isInteger(qty) || qty < 1) { $("estTotal").textContent = "—"; return; }
+  if (state.orderType !== "market") {
+    const trigger = Number($("limitPriceInput").value);
+    $("estTotal").textContent = Number.isFinite(trigger) && trigger > 0
+      ? fmtUSD(trigger * qty) + " USD at your trigger price"
+      : "— (enter a trigger price)";
+    return;
+  }
   const status = quoteStatus(item);
-  if (!status.quote) { $("estTotal").textContent = "— (no quote)"; return; }
+  if (!status.quote) { $("estTotal").textContent = "— (no price yet)"; return; }
   const usd = convertToUSD(status.quote.price, item.currency, state.fx ? state.fx.rate : null);
-  $("estTotal").textContent = usd === null ? "— (FX unavailable)" : fmtUSD(usd * qty) + " USD";
+  $("estTotal").textContent = usd === null ? "— (exchange rate unavailable)" : fmtUSD(usd * qty) + " USD";
 }
 $("qtyInput").addEventListener("input", updateOrderPreview);
 
@@ -1382,7 +1409,7 @@ const STAT_EXPLAIN = {
   "52-week low": "The lowest price in the last year.",
   "Market cap": "Market capitalization = share price × shares outstanding. It's the market's price tag for the whole company: large-cap = big and usually steadier, small-cap = smaller and jumpier.",
   "Avg volume (10d)": "Volume is how many shares change hands. High average volume = liquid: easy to buy/sell without moving the price. Low volume can mean wide spreads and jumpy prices.",
-  "P/E ratio": "Price-to-earnings: how many dollars investors pay for $1 of yearly profit. High P/E = growth expectations (or overpriced); low P/E = cheaper (or trouble). Compare within the same industry.",
+  "P/E ratio": "Price-to-earnings: how many dollars investors pay for $1 of yearly profit. The whole US market averages roughly 20–25. Much higher (like 40+) means investors expect big growth — or it's overpriced. Much lower can mean cheap — or trouble. Always compare with similar companies.",
   "Beta": "Beta measures jumpiness vs the whole market. Beta 1 moves with the market, 2 is twice as jumpy, 0.5 is calmer. Higher beta = higher risk and potential reward.",
   "Dividend yield": "Yearly dividends as a % of price — cash the company pays shareholders just for holding. Not all companies pay dividends; growth companies often reinvest instead.",
   "Industry": "The sector/industry the company operates in. Diversifying across industries reduces risk.",
@@ -1496,7 +1523,7 @@ function renderDetailStats() {
   } else if (item.market === "US") {
     grid.appendChild(el("div", "muted text-sm", "Loading stock info…"));
   } else {
-    grid.appendChild(el("div", "muted text-sm", "Detailed stock info isn't available for TSX symbols on the current data plan."));
+    grid.appendChild(el("div", "muted text-sm", "Detailed stock info isn't available for Toronto (TSX) stocks yet."));
   }
   updateOrderPreview();
 }
@@ -1505,7 +1532,7 @@ function renderDetailStats() {
 const ORDER_TYPE_HELP = {
   market: "Market order: buy/sell right now at the best available price. Fast and guaranteed to fill, but you don't control the exact price.",
   limit: "Limit order: only buy at or below your price (or sell at or above it). You control the price, but it may never fill if the market doesn't reach it. Cash/shares are reserved while it waits.",
-  stop: "Stop order: becomes a market order once price crosses your trigger. Often used to limit losses (stop-loss sell) or buy a breakout. It fills at the next available price, which can differ from the trigger."
+  stop: "Stop order: sleeps until price crosses your trigger, then trades at market. Example: you own a stock at $50 and set a stop sell at $45 — if it falls to $45, it sells automatically to limit your loss. A stop buy works the other way: 'only buy if it rises to $60, proving it's breaking out.'"
 };
 document.querySelectorAll(".order-type-chip").forEach((chip) => chip.addEventListener("click", () => {
   state.orderType = chip.dataset.orderType;
@@ -2171,6 +2198,8 @@ function renderReturnsLab() {
 }
 for (const id of ["labPrincipal", "labRate", "labYears", "labMonthly"])
   $(id).addEventListener("input", renderReturnsLab);
+$("labRateRange").addEventListener("input", (e) => { $("labRate").value = e.target.value; renderReturnsLab(); });
+$("labYearsRange").addEventListener("input", (e) => { $("labYears").value = e.target.value; renderReturnsLab(); });
 
 
 function renderAll() {
