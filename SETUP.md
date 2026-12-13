@@ -4,7 +4,7 @@ TradeLab is a static paper-trading site (GitHub Pages, repo `sehajpadda/tradelab
 custom domain `tradelab-stock.duckdns.org`). It uses Firebase Authentication +
 Realtime Database and the Finnhub API from the browser. There is no custom backend.
 
-**Status (2026-12-13): setup complete.** The TradeLab Web app is registered and
+**Status (2026-12-13): setup complete and merged to `main` (PR #1).** The TradeLab Web app is registered and
 its public web config is in `index.html`; database rules are published;
 Authentication is initialized with Email/Password enabled and authorized domains
 `tradelab-stock.duckdns.org` + `sehajpadda.github.io` added (verified via the
