@@ -1,1004 +1,1247 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>TradeLab — US & TSX Live Paper Trading</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            bg: '#0b0e14',
-            card: '#131722',
-            cardHover: '#1a2030',
-            border: '#232a3b',
-            accent: '#00c805',
-            accentDark: '#00a804',
-            danger: '#ff5000',
-          },
-          fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
-          }
-        }
-      }
-    }
-  </script>
-  <style>
-    * { -webkit-tap-highlight-color: transparent; }
-    body { background-color: #0b0e14; color: #f1f5f9; }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #0b0e14; }
-    ::-webkit-scrollbar-thumb { background: #232a3b; border-radius: 3px; }
-    @keyframes slideDown {
-      from { transform: translateY(-100%); opacity: 0; }
-      to { transform: translateY(0); opacity: 1; }
-    }
-    .gmail-banner { animation: slideDown 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
-    @keyframes flashGreen {
-      0% { background-color: rgba(0, 200, 5, 0.25); }
-      100% { background-color: transparent; }
-    }
-    @keyframes flashRed {
-      0% { background-color: rgba(255, 80, 0, 0.25); }
-      100% { background-color: transparent; }
-    }
-    .tick-up { animation: flashGreen 0.6s ease-out; }
-    .tick-down { animation: flashRed 0.6s ease-out; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TradeLab — US &amp; TSX Paper Exchange</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root { --bg:#0b0e14; --card:#131722; --accent:#00c805; --danger:#ff5000; --muted:#8b93a7; --border:#232838; }
+  * { box-sizing:border-box; }
+  body { background:var(--bg); color:#e8ebf1; font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; margin:0; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:14px; }
+  .muted { color:var(--muted); }
+  .accent { color:var(--accent); }
+  .danger { color:var(--danger); }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; border-radius:10px; padding:.6rem 1.1rem; font-weight:600; cursor:pointer; border:1px solid transparent; transition:opacity .15s, background .15s; font-size:.95rem; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .btn-accent { background:var(--accent); color:#04150a; }
+  .btn-danger { background:var(--danger); color:#1a0b02; }
+  .btn-ghost { background:transparent; color:#e8ebf1; border-color:var(--border); }
+  .btn-ghost:hover:not(:disabled) { background:#1a1f2e; }
+  .btn-sm { padding:.35rem .8rem; font-size:.85rem; border-radius:8px; }
+  .input { width:100%; background:#0e1220; border:1px solid var(--border); border-radius:10px; padding:.65rem .9rem; color:#e8ebf1; outline:none; font-size:.95rem; }
+  .input:focus { border-color:var(--accent); }
+  .nav-btn { padding:.45rem 1rem; border-radius:999px; font-weight:600; color:var(--muted); cursor:pointer; background:transparent; border:none; font-size:.95rem; }
+  .nav-btn.active { color:#04150a; background:var(--accent); }
+  .chip { padding:.35rem .9rem; border-radius:999px; border:1px solid var(--border); color:var(--muted); cursor:pointer; background:transparent; font-weight:600; font-size:.85rem; }
+  .chip.active { color:#04150a; background:var(--accent); border-color:var(--accent); }
+  .badge { font-size:.68rem; font-weight:700; letter-spacing:.04em; padding:.15rem .5rem; border-radius:999px; border:1px solid var(--border); color:var(--muted); white-space:nowrap; }
+  .badge-live { color:var(--accent); border-color:var(--accent); }
+  .badge-warn { color:#ffb020; border-color:#ffb020; }
+  .badge-down { color:var(--danger); border-color:var(--danger); }
+  .stock-row { display:flex; align-items:center; gap:.8rem; padding:.8rem 1rem; border-bottom:1px solid var(--border); cursor:pointer; }
+  .stock-row:hover, .stock-row.selected { background:#171c2b; }
+  .stock-row:last-child { border-bottom:none; }
+  .notice { border:1px solid #ffb020; color:#ffd88a; background:rgba(255,176,32,.08); border-radius:10px; padding:.8rem 1rem; font-size:.9rem; }
+  .error-box { border:1px solid var(--danger); color:#ffb59d; background:rgba(255,80,0,.08); border-radius:10px; padding:.8rem 1rem; font-size:.9rem; }
+  .ok-box { border:1px solid var(--accent); color:#a7f3b8; background:rgba(0,200,5,.08); border-radius:10px; padding:.8rem 1rem; font-size:.9rem; }
+  table.pos { width:100%; border-collapse:collapse; font-size:.9rem; }
+  table.pos th { text-align:right; color:var(--muted); font-weight:600; padding:.5rem .6rem; border-bottom:1px solid var(--border); white-space:nowrap; }
+  table.pos th:first-child { text-align:left; }
+  table.pos td { text-align:right; padding:.55rem .6rem; border-bottom:1px solid var(--border); white-space:nowrap; }
+  table.pos td:first-child { text-align:left; }
+  .table-wrap { overflow-x:auto; }
+  #mobileNav { display:none; }
+  @media (max-width:767px) {
+    #desktopNav { display:none; }
+    #mobileNav { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:40; background:#0e1220; border-top:1px solid var(--border); padding:.5rem .5rem calc(.5rem + env(safe-area-inset-bottom)); justify-content:space-around; }
+    #mobileNav .nav-btn { flex:1; text-align:center; }
+    body { padding-bottom:76px; }
+  }
+  .hidden-view { display:none !important; }
+</style>
 </head>
-<body class="min-h-screen antialiased selection:bg-emerald-500/30">
+<body>
 
-  <!-- SIMULATED GMAIL NOTIFICATION TOAST -->
-  <div id="gmail-toast" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md gmail-banner">
-    <div class="bg-[#1e2330] border border-blue-500/40 rounded-2xl shadow-2xl p-4 flex items-start gap-3">
-      <div class="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0 shadow">
-        <svg class="w-6 h-6" viewBox="0 0 24 24">
-          <path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/>
-        </svg>
-      </div>
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold text-blue-400 uppercase tracking-wider">Gmail • Just Now</span>
-          <button type="button" onclick="document.getElementById('gmail-toast').classList.add('hidden')" class="text-slate-400 hover:text-white text-xs">✕</button>
-        </div>
-        <p class="text-sm font-semibold text-white truncate mt-0.5">TradeLab Security Verification</p>
-        <p class="text-xs text-slate-300 mt-1">Your 6-digit login code is: <span id="toast-code" class="font-mono font-bold text-emerald-400 text-sm tracking-widest bg-emerald-500/10 px-2 py-0.5 rounded">------</span></p>
-        <button type="button" onclick="autoFillCode()" class="mt-2 text-xs font-medium text-blue-400 hover:text-blue-300 underline">Tap to auto-fill code</button>
-      </div>
+<header class="sticky top-0 z-30" style="background:rgba(11,14,20,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex items-center gap-4">
+    <div class="flex items-center gap-2">
+      <span aria-hidden="true" style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--accent)"></span>
+      <span class="font-extrabold text-lg tracking-tight">TradeLab</span>
+      <span class="badge hidden sm:inline-block">PAPER TRADING</span>
     </div>
-  </div>
-
-  <!-- AUTH SCREEN (3-STEP GMAIL 2FA FLOW) -->
-  <div id="auth-screen" class="min-h-screen flex flex-col justify-center items-center px-4 py-8">
-    <div class="w-full max-w-md bg-card border border-border rounded-3xl p-6 sm:p-8 shadow-2xl">
-      <div class="flex items-center gap-3 mb-6">
-        <div class="w-10 h-10 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center">
-          <svg class="w-6 h-6 text-accent" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-          </svg>
-        </div>
-        <div>
-          <h1 class="text-xl font-bold tracking-tight text-white">TradeLab</h1>
-          <p class="text-xs text-slate-400">US & TSX Real-Time Paper Exchange</p>
-        </div>
-      </div>
-
-      <!-- Progress Stepper -->
-      <div class="flex items-center gap-2 mb-6">
-        <div id="step-dot-1" class="h-1.5 flex-1 rounded-full bg-accent transition-all"></div>
-        <div id="step-dot-2" class="h-1.5 flex-1 rounded-full bg-border transition-all"></div>
-        <div id="step-dot-3" class="h-1.5 flex-1 rounded-full bg-border transition-all"></div>
-      </div>
-
-      <!-- Step 1: Enter Gmail -->
-      <form id="auth-step-1" onsubmit="handleSendCode(event)" class="space-y-4">
-        <div>
-          <h2 class="text-lg font-semibold text-white">Sign in with Gmail</h2>
-          <p class="text-xs text-slate-400 mt-1">We'll send a 6-digit verification code to your Gmail inbox and grant <span class="text-accent font-semibold">$100,000.00</span> starting credits.</p>
-        </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1.5">Gmail Address</label>
-          <input id="login-email" type="email" required placeholder="trader@gmail.com"
-            class="w-full bg-bg border border-border focus:border-accent rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition" />
-        </div>
-        <button type="submit"
-          class="w-full bg-accent hover:bg-accentDark text-black font-bold py-3 rounded-xl text-sm transition shadow-lg shadow-emerald-500/10">
-          Send Gmail Verification Code
-        </button>
-      </form>
-
-      <!-- Step 2: Enter 6-digit Code -->
-      <form id="auth-step-2" onsubmit="handleVerifyCode(event)" class="hidden space-y-4">
-        <div>
-          <h2 class="text-lg font-semibold text-white">Check your Gmail</h2>
-          <p class="text-xs text-slate-400 mt-1">Enter the 6-digit code sent to <span id="display-email" class="text-white font-medium"></span>.</p>
-        </div>
-        <div>
-          <div class="flex justify-between items-center mb-1.5">
-            <label class="text-xs font-medium text-slate-300">6-Digit Verification Code</label>
-            <button type="button" onclick="openGmailModal()" class="text-xs text-blue-400 hover:underline">Open Gmail Inbox</button>
-          </div>
-          <input id="login-code" type="text" inputmode="numeric" maxlength="6" required placeholder="000000"
-            class="w-full bg-bg border border-border focus:border-accent rounded-xl px-4 py-3 text-center font-mono text-xl tracking-[0.4em] text-white placeholder-slate-600 outline-none transition" />
-          <p id="code-error" class="hidden text-xs text-danger mt-1.5">Invalid verification code. Check your Gmail notification above.</p>
-        </div>
-        <button type="submit"
-          class="w-full bg-accent hover:bg-accentDark text-black font-bold py-3 rounded-xl text-sm transition">
-          Verify Code
-        </button>
-        <button type="button" onclick="resetAuth()" class="w-full text-xs text-slate-400 hover:text-white py-1">
-          ← Change email address
-        </button>
-      </form>
-
-      <!-- Step 3: Enter Password -->
-      <form id="auth-step-3" onsubmit="handleCompleteLogin(event)" class="hidden space-y-4">
-        <div>
-          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent/10 text-accent text-xs font-medium mb-2">
-            ✓ Gmail Verified
-          </div>
-          <h2 class="text-lg font-semibold text-white">Enter Trading Password</h2>
-          <p class="text-xs text-slate-400 mt-1">Set or enter your account password to unlock your $100,000 portfolio.</p>
-        </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1.5">Trader Display Name</label>
-          <input id="login-username" type="text" required placeholder="e.g. AlexTrader"
-            class="w-full bg-bg border border-border focus:border-accent rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition" />
-        </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
-          <input id="login-password" type="password" required minlength="4" placeholder="••••••••"
-            class="w-full bg-bg border border-border focus:border-accent rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition" />
-        </div>
-        <button type="submit"
-          class="w-full bg-accent hover:bg-accentDark text-black font-bold py-3 rounded-xl text-sm transition shadow-lg shadow-emerald-500/10">
-          Launch Trading Terminal →
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <!-- SIMULATED GMAIL INBOX MODAL -->
-  <div id="gmail-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white text-slate-900 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl">
-      <div class="bg-red-600 text-white px-4 py-3 flex items-center justify-between">
-        <div class="flex items-center gap-2 font-bold text-sm">
-          <span>Gmail Inbox</span>
-        </div>
-        <button type="button" onclick="document.getElementById('gmail-modal').classList.add('hidden')" class="text-white/80 hover:text-white text-sm font-bold">✕</button>
-      </div>
-      <div class="p-5 space-y-3">
-        <div class="border-b pb-3">
-          <div class="text-xs text-slate-500">From: security@tradelab-stock.duckdns.org</div>
-          <div class="font-bold text-base mt-0.5">Your TradeLab Verification Code</div>
-        </div>
-        <p class="text-sm text-slate-700">Use the following security code to complete your sign-in:</p>
-        <div id="modal-code" class="bg-slate-100 border border-slate-300 rounded-xl py-3 text-center font-mono text-2xl font-bold tracking-[0.35em] text-slate-900">
-          ------
-        </div>
-        <button type="button" onclick="autoFillCode(); document.getElementById('gmail-modal').classList.add('hidden');"
-          class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl text-sm transition">
-          Copy & Fill Code
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MAIN TRADING APP -->
-  <div id="app-screen" class="hidden pb-20 md:pb-8">
-    <!-- Top Header -->
-    <header class="sticky top-0 z-30 bg-bg/90 backdrop-blur-md border-b border-border">
-      <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-accent/15 border border-accent/40 flex items-center justify-center">
-            <svg class="w-5 h-5 text-accent" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-            </svg>
-          </div>
-          <div>
-            <span class="font-bold text-base text-white tracking-tight">TradeLab</span>
-            <span id="feed-badge" class="hidden sm:inline-block ml-2 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-accent border border-emerald-500/30">● LIVE FEED</span>
-          </div>
-        </div>
-
-        <!-- Desktop Navigation -->
-        <nav class="hidden md:flex items-center gap-1 bg-card border border-border rounded-xl p-1">
-          <button type="button" onclick="switchTab('markets')" data-tab="markets" class="nav-btn px-4 py-1.5 rounded-lg text-xs font-semibold bg-accent text-black transition">Markets</button>
-          <button type="button" onclick="switchTab('portfolio')" data-tab="portfolio" class="nav-btn px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Portfolio</button>
-          <button type="button" onclick="switchTab('leaderboard')" data-tab="leaderboard" class="nav-btn px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Leaderboard</button>
-        </nav>
-
-        <!-- Account Summary Pill -->
-        <div class="flex items-center gap-3">
-          <div class="text-right">
-            <div class="text-[11px] text-slate-400">Net Equity</div>
-            <div id="header-equity" class="font-mono font-bold text-sm sm:text-base text-white">$100,000.00</div>
-          </div>
-          <button type="button" onclick="logout()" title="Sign Out" class="p-2 rounded-xl bg-card border border-border hover:border-slate-600 text-slate-400 hover:text-white text-xs">
-            Exit
-          </button>
-        </div>
-      </div>
-    </header>
-
-    <!-- Main Content Container -->
-    <main class="max-w-7xl mx-auto px-4 pt-5">
-
-      <!-- TAB 1: MARKETS & TRADING -->
-      <section id="tab-markets" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- Left Column: Search, Filters & Ticker List -->
-        <div class="lg:col-span-5 space-y-4">
-          <div class="bg-card border border-border rounded-2xl p-4 space-y-3">
-            <!-- Search Input -->
-            <div class="relative">
-              <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-              </svg>
-              <input id="stock-search" type="text" oninput="renderStockList()" placeholder="Search US or TSX symbols (e.g. AAPL, SHOP.TO, NVDA)..."
-                class="w-full bg-bg border border-border focus:border-accent rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none" />
-            </div>
-
-            <!-- Market Filter Pills -->
-            <div class="flex gap-1.5">
-              <button type="button" onclick="setMarketFilter('ALL')" data-filter="ALL" class="filter-btn flex-1 py-1.5 rounded-lg text-xs font-semibold bg-white text-black transition">All Markets</button>
-              <button type="button" onclick="setMarketFilter('US')" data-filter="US" class="filter-btn flex-1 py-1.5 rounded-lg text-xs font-semibold bg-bg text-slate-400 hover:text-white border border-border transition">🇺🇸 US Stocks</button>
-              <button type="button" onclick="setMarketFilter('TSX')" data-filter="TSX" class="filter-btn flex-1 py-1.5 rounded-lg text-xs font-semibold bg-bg text-slate-400 hover:text-white border border-border transition">🇨🇦 TSX Canada</button>
-            </div>
-          </div>
-
-          <!-- Stock Watchlist -->
-          <div id="stock-list" class="bg-card border border-border rounded-2xl divide-y divide-border max-h-[540px] overflow-y-auto">
-            <!-- Populated by JS -->
-          </div>
-        </div>
-
-        <!-- Right Column: Chart & Order Execution Ticket -->
-        <div class="lg:col-span-7 space-y-4">
-          <!-- Selected Stock Header & Interactive Chart -->
-          <div class="bg-card border border-border rounded-2xl p-5">
-            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
-              <div>
-                <div class="flex items-center gap-2">
-                  <h2 id="detail-symbol" class="text-2xl font-bold text-white font-mono">AAPL</h2>
-                  <span id="detail-exchange" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-500/15 text-blue-400 border border-blue-500/30">NASDAQ • USD</span>
-                </div>
-                <p id="detail-name" class="text-xs text-slate-400 mt-0.5">Apple Inc.</p>
-              </div>
-              <div class="text-right">
-                <div id="detail-price" class="text-2xl sm:text-3xl font-bold font-mono text-white">$228.50</div>
-                <div id="detail-change" class="text-xs font-mono font-semibold text-accent">+1.45 (+0.64%) Today</div>
-              </div>
-            </div>
-
-            <!-- Live SVG Sparkline Chart -->
-            <div class="relative w-full h-52 bg-bg/60 border border-border/70 rounded-xl p-3 overflow-hidden">
-              <svg id="price-chart" class="w-full h-full" preserveAspectRatio="none" viewBox="0 0 600 180">
-                <defs>
-                  <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#00c805" stop-opacity="0.32" />
-                    <stop offset="100%" stop-color="#00c805" stop-opacity="0.0" />
-                  </linearGradient>
-                </defs>
-                <path id="chart-area" fill="url(#chartGrad)" d="" />
-                <path id="chart-line" fill="none" stroke="#00c805" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="" />
-              </svg>
-              <div id="chart-mode-label" class="absolute bottom-2 left-3 text-[10px] font-mono text-slate-500">FINNHUB LIVE QUOTES (15s POLL)</div>
-            </div>
-          </div>
-
-          <!-- Order Execution Card -->
-          <div class="bg-card border border-border rounded-2xl p-5">
-            <div class="flex items-center justify-between border-b border-border pb-3 mb-4">
-              <div class="flex gap-2">
-                <button type="button" id="btn-side-buy" onclick="setOrderSide('BUY')" class="px-5 py-1.5 rounded-lg text-xs font-bold bg-accent text-black transition">Buy</button>
-                <button type="button" id="btn-side-sell" onclick="setOrderSide('SELL')" class="px-5 py-1.5 rounded-lg text-xs font-bold bg-bg text-slate-400 hover:text-white border border-border transition">Sell</button>
-              </div>
-              <div class="text-xs text-slate-400">
-                Buying Power: <span id="trade-cash" class="font-mono font-semibold text-white">$100,000.00</span>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-              <div>
-                <div class="flex justify-between text-xs text-slate-400 mb-1.5">
-                  <span>Shares Quantity</span>
-                  <button type="button" onclick="setMaxShares()" class="text-accent hover:underline font-medium">Max Available</button>
-                </div>
-                <input id="order-qty" type="number" min="1" step="1" value="10" oninput="updateOrderPreview()"
-                  class="w-full bg-bg border border-border focus:border-accent rounded-xl px-4 py-2.5 font-mono text-base text-white outline-none" />
-              </div>
-
-              <div class="bg-bg border border-border rounded-xl p-3 space-y-1">
-                <div class="flex justify-between text-xs text-slate-400">
-                  <span>Estimated Total</span>
-                  <span id="order-total" class="font-mono font-bold text-white">$2,285.00</span>
-                </div>
-                <div class="flex justify-between text-xs text-slate-400">
-                  <span>Current Position</span>
-                  <span id="order-held" class="font-mono text-slate-300">0 shares</span>
-                </div>
-              </div>
-            </div>
-
-            <button type="button" id="submit-order-btn" onclick="executeOrder()"
-              class="mt-4 w-full bg-accent hover:bg-accentDark text-black font-bold py-3 rounded-xl text-sm transition shadow-lg">
-              Submit Buy Order
-            </button>
-            <p id="order-feedback" class="hidden text-center text-xs font-medium mt-2.5"></p>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 2: PORTFOLIO -->
-      <section id="tab-portfolio" class="hidden space-y-5">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="bg-card border border-border rounded-2xl p-5">
-            <div class="text-xs text-slate-400">Total Account Value</div>
-            <div id="port-equity" class="text-2xl font-bold font-mono text-white mt-1">$100,000.00</div>
-            <div id="port-total-pnl" class="text-xs font-mono text-accent mt-1">+$0.00 (0.00%) All-Time</div>
-          </div>
-          <div class="bg-card border border-border rounded-2xl p-5">
-            <div class="text-xs text-slate-400">Available Cash Credits</div>
-            <div id="port-cash" class="text-2xl font-bold font-mono text-white mt-1">$100,000.00</div>
-            <div class="text-xs text-slate-500 mt-1">Zero-commission instant settlement</div>
-          </div>
-          <div class="bg-card border border-border rounded-2xl p-5">
-            <div class="text-xs text-slate-400">Invested Holdings Value</div>
-            <div id="port-holdings-val" class="text-2xl font-bold font-mono text-white mt-1">$0.00</div>
-            <div id="port-positions-count" class="text-xs text-slate-500 mt-1">0 active positions</div>
-          </div>
-        </div>
-
-        <div class="bg-card border border-border rounded-2xl overflow-hidden">
-          <div class="px-5 py-4 border-b border-border flex items-center justify-between">
-            <h3 class="font-bold text-base text-white">Your Open Positions</h3>
-            <span class="text-xs text-slate-400">Live valuation</span>
-          </div>
-          <div id="holdings-container" class="divide-y divide-border">
-            <!-- Populated by JS -->
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 3: LEADERBOARD -->
-      <section id="tab-leaderboard" class="hidden space-y-5">
-        <div class="bg-card border border-border rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 class="text-lg font-bold text-white">Global Paper Trading Leaderboard</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Ranked by total net profit earned above the $100,000 starting grant.</p>
-          </div>
-          <div class="px-3 py-1.5 rounded-xl bg-accent/10 border border-accent/30 text-xs font-semibold text-accent">
-            Synced via Firebase
-          </div>
-        </div>
-
-        <div class="bg-card border border-border rounded-2xl overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse">
-              <thead>
-                <tr class="border-b border-border text-[11px] uppercase tracking-wider text-slate-400 bg-bg/40">
-                  <th class="py-3.5 px-4">Rank</th>
-                  <th class="py-3.5 px-4">Trader</th>
-                  <th class="py-3.5 px-4">Top Market</th>
-                  <th class="py-3.5 px-4 text-right">Net Equity</th>
-                  <th class="py-3.5 px-4 text-right">Total Earned</th>
-                </tr>
-              </thead>
-              <tbody id="leaderboard-body" class="divide-y divide-border text-sm">
-                <!-- Populated by JS -->
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <!-- Mobile Bottom Navigation -->
-    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-card/95 backdrop-blur-md border-t border-border flex justify-around py-2">
-      <button type="button" onclick="switchTab('markets')" data-tab="markets" class="nav-btn flex flex-col items-center gap-0.5 px-4 py-1 text-accent text-xs font-semibold">
-        <span>📈</span><span>Markets</span>
-      </button>
-      <button type="button" onclick="switchTab('portfolio')" data-tab="portfolio" class="nav-btn flex flex-col items-center gap-0.5 px-4 py-1 text-slate-400 text-xs font-semibold">
-        <span>💼</span><span>Portfolio</span>
-      </button>
-      <button type="button" onclick="switchTab('leaderboard')" data-tab="leaderboard" class="nav-btn flex flex-col items-center gap-0.5 px-4 py-1 text-slate-400 text-xs font-semibold">
-        <span>🏆</span><span>Leaderboard</span>
-      </button>
+    <nav id="desktopNav" class="flex items-center gap-1 ml-2" aria-label="Main">
+      <button type="button" class="nav-btn" data-tab="markets">Markets</button>
+      <button type="button" class="nav-btn" data-tab="portfolio">Portfolio</button>
+      <button type="button" class="nav-btn" data-tab="leaderboard">Leaderboard</button>
     </nav>
+    <div class="ml-auto flex items-center gap-3">
+      <div class="text-right hidden sm:block">
+        <div class="muted" style="font-size:.7rem;letter-spacing:.05em">EQUITY (USD)</div>
+        <div id="headerEquity" class="font-bold">—</div>
+      </div>
+      <span id="headerUser" class="muted text-sm hidden md:inline"></span>
+      <button type="button" id="headerAuthBtn" class="btn btn-ghost btn-sm">Log in</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-6">
+
+  <!-- ============ AUTH VIEW ============ -->
+  <section id="authView" class="hidden-view">
+    <div class="max-w-md mx-auto card p-6 sm:p-8 mt-6">
+      <h1 class="text-2xl font-extrabold mb-1">Welcome to TradeLab</h1>
+      <p class="muted text-sm mb-5">Paper-trade US &amp; TSX stocks with $100,000 in virtual credits. Educational only — no real money, ever.</p>
+
+      <div id="setupNotice" class="notice mb-5 hidden-view"></div>
+      <div id="authError" class="error-box mb-4 hidden-view" role="alert"></div>
+      <div id="authOk" class="ok-box mb-4 hidden-view" role="status"></div>
+
+      <div class="flex gap-2 mb-5" role="tablist" aria-label="Authentication">
+        <button type="button" id="loginTabBtn" class="chip active">Log in</button>
+        <button type="button" id="registerTabBtn" class="chip">Create account</button>
+      </div>
+
+      <form id="authForm" novalidate>
+        <div id="usernameField" class="mb-4 hidden-view">
+          <label class="block text-sm font-semibold mb-1" for="usernameInput">Username</label>
+          <input id="usernameInput" class="input" type="text" autocomplete="username" maxlength="24" placeholder="e.g. marketfox">
+          <p class="muted text-xs mt-1">3–24 characters: letters, numbers, underscore, hyphen. Shown on the leaderboard.</p>
+        </div>
+        <div class="mb-4">
+          <label class="block text-sm font-semibold mb-1" for="emailInput">Email</label>
+          <input id="emailInput" class="input" type="email" autocomplete="email" placeholder="you@example.com">
+        </div>
+        <div class="mb-5">
+          <label class="block text-sm font-semibold mb-1" for="passwordInput">Password</label>
+          <input id="passwordInput" class="input" type="password" autocomplete="current-password" placeholder="Your password">
+        </div>
+        <button type="submit" id="authSubmitBtn" class="btn btn-accent w-full">Log in</button>
+      </form>
+
+      <div class="flex items-center justify-between mt-4">
+        <button type="button" id="forgotBtn" class="muted text-sm underline">Forgot password?</button>
+        <button type="button" id="guestBtn" class="muted text-sm underline">Browse markets as guest</button>
+      </div>
+      <p class="muted text-xs mt-5">New accounts must verify their email via a link we send before trading.</p>
+    </div>
+  </section>
+
+  <!-- ============ VERIFY VIEW ============ -->
+  <section id="verifyView" class="hidden-view">
+    <div class="max-w-md mx-auto card p-6 sm:p-8 mt-6 text-center">
+      <h1 class="text-2xl font-extrabold mb-2">Verify your email</h1>
+      <p class="muted text-sm mb-1">We sent a verification link to</p>
+      <p id="verifyEmail" class="font-bold mb-4"></p>
+      <p class="muted text-sm mb-5">Click the link in that email, then come back here. Check your spam folder if you don't see it.</p>
+      <div id="verifyError" class="error-box mb-4 hidden-view" role="alert"></div>
+      <div id="verifyOk" class="ok-box mb-4 hidden-view" role="status"></div>
+      <button type="button" id="verifiedRefreshBtn" class="btn btn-accent w-full mb-3">I've verified — refresh</button>
+      <button type="button" id="resendBtn" class="btn btn-ghost w-full mb-3">Resend verification email</button>
+      <button type="button" id="verifyLogoutBtn" class="muted text-sm underline">Log out</button>
+    </div>
+  </section>
+
+  <!-- ============ APP VIEW ============ -->
+  <div id="appView" class="hidden-view">
+
+    <!-- Markets -->
+    <section id="tab-markets">
+      <div class="flex flex-wrap items-end gap-3 mb-4">
+        <div>
+          <h1 class="text-2xl font-extrabold">Markets</h1>
+          <p id="fxInfo" class="muted text-sm">FX rate loading…</p>
+        </div>
+        <div class="ml-auto flex gap-2" role="group" aria-label="Market filter">
+          <button type="button" class="chip market-chip active" data-market="ALL">All</button>
+          <button type="button" class="chip market-chip" data-market="US">US</button>
+          <button type="button" class="chip market-chip" data-market="TSX">TSX</button>
+        </div>
+      </div>
+
+      <div class="mb-4">
+        <input id="searchInput" class="input" type="search" placeholder="Search by ticker or company name across the full US + TSX directory…" aria-label="Search stocks">
+      </div>
+
+      <div id="directoryStatus" class="muted text-sm mb-3"></div>
+      <div id="directoryError" class="error-box mb-4 hidden-view" role="alert"></div>
+
+      <!-- Selected stock / trade panel -->
+      <div id="detailPanel" class="card p-5 mb-4 hidden-view">
+        <div class="flex flex-wrap items-start gap-4">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="detailSymbol" class="text-xl font-extrabold"></span>
+              <span id="detailMarket" class="badge"></span>
+              <span id="detailQuoteBadge" class="badge"></span>
+            </div>
+            <div id="detailName" class="muted text-sm"></div>
+            <div id="detailPrice" class="text-3xl font-extrabold mt-2">—</div>
+            <div id="detailChange" class="text-sm muted"></div>
+            <div id="detailUsd" class="text-sm muted"></div>
+            <div id="detailOwned" class="text-sm mt-1"></div>
+          </div>
+          <div class="ml-auto">
+            <svg id="sparkline" width="220" height="64" viewBox="0 0 220 64" aria-label="Session price sparkline" role="img"></svg>
+            <div id="sparklineNote" class="muted text-xs text-right">Sparkline builds from quotes seen this session.</div>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-end gap-3 mt-5">
+          <div>
+            <label class="block text-sm font-semibold mb-1" for="qtyInput">Shares (1–100,000)</label>
+            <input id="qtyInput" class="input" type="number" min="1" max="100000" step="1" value="1" style="width:160px">
+          </div>
+          <div class="text-sm muted pb-2">Est. total: <span id="estTotal" class="font-bold" style="color:#e8ebf1">—</span></div>
+          <div class="ml-auto flex gap-2">
+            <button type="button" id="buyBtn" class="btn btn-accent">Buy</button>
+            <button type="button" id="sellBtn" class="btn btn-danger">Sell</button>
+          </div>
+        </div>
+        <div id="tradeMsg" class="mt-4 hidden-view" role="status"></div>
+      </div>
+
+      <div class="card">
+        <div id="stockList"></div>
+        <div class="p-4 flex items-center gap-3 flex-wrap">
+          <span id="showingInfo" class="muted text-sm"></span>
+          <button type="button" id="loadMoreBtn" class="btn btn-ghost btn-sm ml-auto hidden-view">Load more</button>
+        </div>
+      </div>
+      <p class="muted text-xs mt-3">US quotes are labeled LIVE only after a fresh quote succeeds. TSX quotes depend on the Finnhub plan and are labeled delayed/unverified; if no valid quote is available, trading that symbol is blocked rather than using a made-up price.</p>
+    </section>
+
+    <!-- Portfolio -->
+    <section id="tab-portfolio" class="hidden-view">
+      <h1 class="text-2xl font-extrabold mb-4">Portfolio</h1>
+      <div id="portfolioGuest" class="notice hidden-view">Log in with a verified account to see your portfolio and trade.</div>
+      <div id="portfolioBody">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+          <div class="card p-4"><div class="muted text-xs font-semibold">CASH (USD)</div><div id="pfCash" class="text-xl font-extrabold mt-1">—</div></div>
+          <div class="card p-4"><div class="muted text-xs font-semibold">HOLDINGS VALUE (USD)</div><div id="pfHoldings" class="text-xl font-extrabold mt-1">—</div></div>
+          <div class="card p-4"><div class="muted text-xs font-semibold">TOTAL EQUITY (USD)</div><div id="pfEquity" class="text-xl font-extrabold mt-1">—</div></div>
+          <div class="card p-4"><div class="muted text-xs font-semibold">P&amp;L (USD)</div><div id="pfPnl" class="text-xl font-extrabold mt-1">—</div><div id="pfPnlDetail" class="muted text-xs mt-1"></div></div>
+        </div>
+        <div id="pfWarning" class="notice mb-4 hidden-view"></div>
+        <h2 class="font-bold mb-2">Positions <span id="pfPositionsCount" class="muted text-sm font-normal"></span></h2>
+        <div class="card table-wrap mb-6">
+          <table class="pos" aria-label="Positions">
+            <thead><tr><th>Symbol</th><th>Shares</th><th>Avg cost (USD)</th><th>Current (USD)</th><th>Market value</th><th>Unrealized P&amp;L</th></tr></thead>
+            <tbody id="positionsBody"></tbody>
+          </table>
+          <div id="positionsEmpty" class="p-4 muted text-sm hidden-view">No open positions yet. Head to Markets to make your first paper trade.</div>
+        </div>
+        <h2 class="font-bold mb-2">Trade history <span class="muted text-sm font-normal">(latest 100)</span></h2>
+        <div class="card table-wrap">
+          <table class="pos" aria-label="Trade history">
+            <thead><tr><th>When</th><th>Side</th><th>Symbol</th><th>Shares</th><th>Price (USD)</th><th>Total (USD)</th></tr></thead>
+            <tbody id="tradesBody"></tbody>
+          </table>
+          <div id="tradesEmpty" class="p-4 muted text-sm hidden-view">No trades yet.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Leaderboard -->
+    <section id="tab-leaderboard" class="hidden-view">
+      <h1 class="text-2xl font-extrabold mb-1">Leaderboard</h1>
+      <p class="muted text-sm mb-4">Ranked by portfolio equity in USD (starting balance $100,000). This is an educational, unverified competition: standings are submitted by each player's browser and are not independently validated by a server, so treat them as friendly bragging rights, not proof.</p>
+      <div id="leaderboardGuest" class="notice hidden-view mb-4">Log in with a verified account to view the leaderboard.</div>
+      <div class="card"><div id="leaderboardList"></div></div>
+    </section>
   </div>
 
-  <script>
-    // --- CONFIGURE YOUR KEYS & DATABASE URL ---
-    const FINNHUB_API_KEY = "dcfd479r01qne493um10dcfd479r01qne493um1g";
-    const FIREBASE_DB_URL = "https://tradelab-88611-default-rtdb.firebaseio.com";
+  <footer class="muted text-xs text-center mt-10">
+    TradeLab is an educational paper-trading simulator. Virtual credits only — no real orders are placed and nothing here is financial advice.
+  </footer>
+</main>
 
-    // --- STOCK UNIVERSE (US & TSX) ---
-    const STOCKS = [
-      { symbol: 'AAPL', name: 'Apple Inc.', market: 'US', exchange: 'NASDAQ • USD', price: 228.50, prevClose: 227.05, history: [] },
-      { symbol: 'NVDA', name: 'NVIDIA Corporation', market: 'US', exchange: 'NASDAQ • USD', price: 138.20, prevClose: 135.40, history: [] },
-      { symbol: 'MSFT', name: 'Microsoft Corporation', market: 'US', exchange: 'NASDAQ • USD', price: 424.80, prevClose: 422.10, history: [] },
-      { symbol: 'TSLA', name: 'Tesla, Inc.', market: 'US', exchange: 'NASDAQ • USD', price: 254.60, prevClose: 258.90, history: [] },
-      { symbol: 'AMZN', name: 'Amazon.com, Inc.', market: 'US', exchange: 'NASDAQ • USD', price: 207.40, prevClose: 205.00, history: [] },
-      { symbol: 'SPY', name: 'SPDR S&P 500 ETF Trust', market: 'US', exchange: 'NYSE • USD', price: 596.30, prevClose: 594.10, history: [] },
-      { symbol: 'SHOP.TO', name: 'Shopify Inc.', market: 'TSX', exchange: 'TSX • CAD', price: 149.75, prevClose: 146.20, history: [] },
-      { symbol: 'RY.TO', name: 'Royal Bank of Canada', market: 'TSX', exchange: 'TSX • CAD', price: 174.30, prevClose: 173.50, history: [] },
-      { symbol: 'TD.TO', name: 'Toronto-Dominion Bank', market: 'TSX', exchange: 'TSX • CAD', price: 78.90, prevClose: 79.40, history: [] },
-      { symbol: 'ENB.TO', name: 'Enbridge Inc.', market: 'TSX', exchange: 'TSX • CAD', price: 59.85, prevClose: 59.20, history: [] },
-      { symbol: 'CNQ.TO', name: 'Canadian Natural Resources', market: 'TSX', exchange: 'TSX • CAD', price: 47.40, prevClose: 46.80, history: [] },
-      { symbol: 'XIU.TO', name: 'iShares S&P/TSX 60 ETF', market: 'TSX', exchange: 'TSX • CAD', price: 38.65, prevClose: 38.40, history: [] }
-    ];
+<nav id="mobileNav" aria-label="Main">
+  <button type="button" class="nav-btn" data-tab="markets">Markets</button>
+  <button type="button" class="nav-btn" data-tab="portfolio">Portfolio</button>
+  <button type="button" class="nav-btn" data-tab="leaderboard">Leaderboard</button>
+</nav>
 
-    // Seed initial chart history points
-    STOCKS.forEach(s => {
-      s.history = [s.prevClose, s.price];
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
+  signInWithEmailAndPassword, signOut, sendEmailVerification,
+  sendPasswordResetEmail, updateProfile
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getDatabase, ref, get, set, onValue, runTransaction, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+/* ================= CONFIG — fill these in before merging (see SETUP.md) =================
+   Firebase web config comes from: Firebase Console -> Project Settings -> General ->
+   Your Apps -> Web App. The web apiKey/appId are public frontend identifiers, NOT
+   admin credentials. Never put a service-account JSON or private key in this file. */
+const FIREBASE_CONFIG = {
+  apiKey: "PASTE_FIREBASE_API_KEY",
+  authDomain: "tradelab-88611.firebaseapp.com",
+  databaseURL: "https://tradelab-88611-default-rtdb.firebaseio.com",
+  projectId: "tradelab-88611",
+  appId: "PASTE_FIREBASE_APP_ID"
+};
+/* Finnhub frontend key: visible to anyone who views page source (true of any static
+   site). Restrict/rotate it in the Finnhub dashboard if it is abused. The parent
+   build step inserts the site's existing key here before merging. */
+const FINNHUB_API_KEY = "dcfd479r01qne493um10dcfd479r01qne493um1g";
+
+const FIREBASE_READY = !FIREBASE_CONFIG.apiKey.startsWith("PASTE_") && !FIREBASE_CONFIG.appId.startsWith("PASTE_");
+const FINNHUB_READY = !FINNHUB_API_KEY.startsWith("PASTE_");
+
+// === PURE LOGIC START ===
+const STARTING_CASH_USD = 100000;
+const MAX_ORDER_SHARES = 100000;
+const MAX_POSITIONS = 25;
+const MAX_TRADE_HISTORY = 100;
+
+/* RTDB keys cannot contain . $ # [ ] / — encode any non-alphanumeric char. */
+function encodeSymbolKey(symbol) {
+  return String(symbol).toUpperCase().replace(/[^A-Z0-9]/g, (ch) => "_" + ch.charCodeAt(0) + "_");
+}
+
+function createAccount({ username, email, now }) {
+  return {
+    username: String(username || "trader"),
+    email: String(email || ""),
+    cashUSD: STARTING_CASH_USD,
+    holdings: {},
+    trades: [],
+    realizedPnlUSD: 0,
+    createdAt: now,
+    updatedAt: now
+  };
+}
+
+/* RTDB may return arrays as objects with numeric keys; normalize defensively. */
+function normalizeAccount(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  let trades = raw.trades || [];
+  if (!Array.isArray(trades)) {
+    trades = Object.keys(trades).sort((a, b) => Number(a) - Number(b)).map((k) => trades[k]);
+  }
+  return {
+    username: typeof raw.username === "string" ? raw.username : "trader",
+    email: typeof raw.email === "string" ? raw.email : "",
+    cashUSD: Number.isFinite(raw.cashUSD) ? raw.cashUSD : STARTING_CASH_USD,
+    holdings: (raw.holdings && typeof raw.holdings === "object") ? raw.holdings : {},
+    trades: trades.filter((t) => t && typeof t === "object"),
+    realizedPnlUSD: Number.isFinite(raw.realizedPnlUSD) ? raw.realizedPnlUSD : 0,
+    createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(),
+    updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now()
+  };
+}
+
+function cloneAccount(account) {
+  return JSON.parse(JSON.stringify(account));
+}
+
+/*
+ * Pure trading engine. order: { side, symbol, name, market, currency, shares,
+ * priceUSD, nativePrice, timestamp, id }. Returns { ok:true, account, trade }
+ * with a NEW account object (input is never mutated), or { ok:false, error }.
+ * priceUSD must already be converted to USD by the caller (FX handled outside).
+ */
+function applyTrade(accountInput, order) {
+  const account = normalizeAccount(accountInput);
+  if (!account) return { ok: false, error: "Account data is missing or invalid." };
+  if (!order || (order.side !== "buy" && order.side !== "sell")) {
+    return { ok: false, error: "Order side must be buy or sell." };
+  }
+  const symbol = typeof order.symbol === "string" ? order.symbol.trim().toUpperCase() : "";
+  if (!/^[A-Z0-9][A-Z0-9.\-^=]*$/.test(symbol)) {
+    return { ok: false, error: "Invalid stock symbol." };
+  }
+  const shares = order.shares;
+  if (!Number.isInteger(shares) || shares < 1 || shares > MAX_ORDER_SHARES) {
+    return { ok: false, error: "Shares must be a whole number between 1 and 100,000." };
+  }
+  const priceUSD = order.priceUSD;
+  if (!Number.isFinite(priceUSD) || priceUSD <= 0) {
+    return { ok: false, error: "No valid quote is available for this symbol, so trading is blocked." };
+  }
+  const nativePrice = Number.isFinite(order.nativePrice) && order.nativePrice > 0 ? order.nativePrice : priceUSD;
+  const currency = order.currency === "CAD" ? "CAD" : "USD";
+  const timestamp = Number.isFinite(order.timestamp) ? order.timestamp : Date.now();
+  const totalUSD = shares * priceUSD;
+  const key = encodeSymbolKey(symbol);
+  const next = cloneAccount(account);
+  const existing = next.holdings[key];
+
+  if (order.side === "buy") {
+    if (totalUSD > next.cashUSD + 1e-9) {
+      return { ok: false, error: "Insufficient cash: this order costs more USD than your available balance." };
+    }
+    if (!existing && Object.keys(next.holdings).length >= MAX_POSITIONS) {
+      return { ok: false, error: "Maximum of 25 open positions reached. Sell something before opening a new position." };
+    }
+    next.cashUSD = Math.max(0, next.cashUSD - totalUSD);
+    if (existing) {
+      const newShares = existing.shares + shares;
+      existing.avgCostUSD = (existing.shares * existing.avgCostUSD + totalUSD) / newShares;
+      existing.shares = newShares;
+      existing.name = order.name || existing.name;
+      existing.market = order.market || existing.market;
+      existing.currency = currency;
+    } else {
+      next.holdings[key] = {
+        symbol, name: order.name || symbol, market: order.market || (currency === "CAD" ? "TSX" : "US"),
+        currency, shares, avgCostUSD: priceUSD
+      };
+    }
+  } else {
+    if (!existing || !Number.isFinite(existing.shares) || existing.shares < shares) {
+      return { ok: false, error: "You do not own enough shares of " + symbol + " to sell that many." };
+    }
+    next.realizedPnlUSD += (priceUSD - existing.avgCostUSD) * shares;
+    next.cashUSD += totalUSD;
+    existing.shares -= shares;
+    if (existing.shares <= 0) delete next.holdings[key];
+  }
+
+  const trade = {
+    id: order.id || ("t" + timestamp.toString(36) + Math.random().toString(36).slice(2, 10)),
+    side: order.side, symbol, shares, priceUSD, nativePrice, currency, totalUSD, timestamp
+  };
+  next.trades = [trade, ...next.trades].slice(0, MAX_TRADE_HISTORY);
+  next.updatedAt = timestamp;
+  return { ok: true, account: next, trade };
+}
+
+/* quotesUSD: Map or plain object symbol -> current price in USD.
+   Missing quotes fall back to average cost and mark the result incomplete. */
+function computeEquity(accountInput, quotesUSD) {
+  const account = normalizeAccount(accountInput);
+  if (!account) return { cashUSD: 0, holdingsValueUSD: 0, equityUSD: 0, unrealizedPnlUSD: 0, complete: false };
+  const getQuote = (symbol) => {
+    const v = quotesUSD instanceof Map ? quotesUSD.get(symbol) : (quotesUSD ? quotesUSD[symbol] : undefined);
+    return Number.isFinite(v) && v > 0 ? v : null;
+  };
+  let holdingsValueUSD = 0, unrealizedPnlUSD = 0, complete = true;
+  for (const key of Object.keys(account.holdings)) {
+    const h = account.holdings[key];
+    const q = getQuote(h.symbol);
+    if (q === null) complete = false;
+    const px = q === null ? h.avgCostUSD : q;
+    holdingsValueUSD += h.shares * px;
+    unrealizedPnlUSD += (px - h.avgCostUSD) * h.shares;
+  }
+  return {
+    cashUSD: account.cashUSD,
+    holdingsValueUSD,
+    equityUSD: account.cashUSD + holdingsValueUSD,
+    unrealizedPnlUSD,
+    complete
+  };
+}
+
+function convertToUSD(nativePrice, currency, cadPerUsd) {
+  if (!Number.isFinite(nativePrice) || nativePrice <= 0) return null;
+  if (currency !== "CAD") return nativePrice;
+  if (!Number.isFinite(cadPerUsd) || cadPerUsd <= 0) return null;
+  return nativePrice / cadPerUsd;
+}
+// === PURE LOGIC END ===
+
+if (typeof window !== "undefined") {
+  window.TradeLab = { applyTrade, computeEquity, createAccount, normalizeAccount, encodeSymbolKey, convertToUSD, STARTING_CASH_USD, MAX_ORDER_SHARES, MAX_POSITIONS, MAX_TRADE_HISTORY };
+}
+/* ================= App state ================= */
+const WATCHLIST = [
+  { symbol: "AAPL", description: "Apple Inc", market: "US", currency: "USD", type: "Common Stock" },
+  { symbol: "NVDA", description: "NVIDIA Corp", market: "US", currency: "USD", type: "Common Stock" },
+  { symbol: "MSFT", description: "Microsoft Corp", market: "US", currency: "USD", type: "Common Stock" },
+  { symbol: "TSLA", description: "Tesla Inc", market: "US", currency: "USD", type: "Common Stock" },
+  { symbol: "AMZN", description: "Amazon.com Inc", market: "US", currency: "USD", type: "Common Stock" },
+  { symbol: "SPY", description: "SPDR S&P 500 ETF Trust", market: "US", currency: "USD", type: "ETF" },
+  { symbol: "SHOP.TO", description: "Shopify Inc", market: "TSX", currency: "CAD", type: "Common Stock" },
+  { symbol: "RY.TO", description: "Royal Bank of Canada", market: "TSX", currency: "CAD", type: "Common Stock" },
+  { symbol: "TD.TO", description: "Toronto-Dominion Bank", market: "TSX", currency: "CAD", type: "Common Stock" },
+  { symbol: "ENB.TO", description: "Enbridge Inc", market: "TSX", currency: "CAD", type: "Common Stock" },
+  { symbol: "CNQ.TO", description: "Canadian Natural Resources", market: "TSX", currency: "CAD", type: "Common Stock" },
+  { symbol: "XIU.TO", description: "iShares S&P/TSX 60 Index ETF", market: "TSX", currency: "CAD", type: "ETF" }
+];
+
+const state = {
+  user: null, account: null, guest: false, authMode: "login",
+  directory: { US: [], TSX: [] }, directoryErrors: {}, directoryLoading: false,
+  marketFilter: "ALL", query: "", renderLimit: 100,
+  selected: null, quotes: new Map(), quoteHistory: new Map(),
+  fx: null, fxError: null, quoteBackoffUntil: 0,
+  unsubAccount: null, unsubLeaderboard: null, leaderboardRows: [],
+  lastLeaderboardWrite: 0, resendCooldownUntil: 0
+};
+
+let auth = null, db = null;
+if (FIREBASE_READY) {
+  const app = initializeApp(FIREBASE_CONFIG);
+  auth = getAuth(app);
+  db = getDatabase(app);
+}
+
+/* ================= DOM helpers (textContent only for untrusted strings) ================= */
+const $ = (id) => document.getElementById(id);
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+function show(node, visible) { node.classList.toggle("hidden-view", !visible); }
+function setBox(node, message, kind) {
+  node.className = (kind === "error" ? "error-box" : kind === "ok" ? "ok-box" : "notice") + " mb-4";
+  node.textContent = message || "";
+  show(node, Boolean(message));
+}
+const fmtUSD = (v) => Number.isFinite(v) ? v.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—";
+const fmtNative = (v, currency) => Number.isFinite(v)
+  ? v.toLocaleString(currency === "CAD" ? "en-CA" : "en-US", { style: "currency", currency }) : "—";
+const fmtSignedUSD = (v) => Number.isFinite(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + fmtUSD(Math.abs(v)) : "—";
+function pnlClass(v) { return v > 0 ? "accent" : v < 0 ? "danger" : "muted"; }
+
+/* ================= Views & tabs ================= */
+function showView(name) {
+  show($("authView"), name === "auth");
+  show($("verifyView"), name === "verify");
+  show($("appView"), name === "app");
+  updateHeader();
+}
+function switchTab(tab) {
+  for (const t of ["markets", "portfolio", "leaderboard"]) show($("tab-" + t), t === tab);
+  document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  if (tab === "portfolio") renderPortfolio();
+  if (tab === "leaderboard") renderLeaderboard();
+}
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+  if ($("appView").classList.contains("hidden-view")) { enterGuest(); }
+  switchTab(b.dataset.tab);
+}));
+function updateHeader() {
+  const verified = state.user && state.user.emailVerified;
+  $("headerUser").textContent = verified && state.account ? state.account.username : (state.guest ? "Guest" : "");
+  $("headerAuthBtn").textContent = state.user ? "Log out" : "Log in";
+  const eq = state.account ? computeEquity(state.account, quotesUSDMap()) : null;
+  $("headerEquity").textContent = eq ? fmtUSD(eq.equityUSD) : "—";
+}
+$("headerAuthBtn").addEventListener("click", async () => {
+  if (state.user && auth) { await signOut(auth); }
+  else { state.guest = false; showView("auth"); }
+});
+function enterGuest() {
+  state.guest = true;
+  showView("app");
+  switchTab("markets");
+  renderAll();
+}
+
+/* ================= Auth ================= */
+function friendlyAuthError(err) {
+  const code = err && err.code ? err.code : "";
+  const map = {
+    "auth/email-already-in-use": "That email already has an account. Try logging in instead.",
+    "auth/invalid-email": "That email address doesn't look valid.",
+    "auth/weak-password": "Password is too weak — use at least 6 characters (longer is better).",
+    "auth/wrong-password": "Incorrect password for that email.",
+    "auth/invalid-credential": "Incorrect email or password.",
+    "auth/user-not-found": "No account found for that email. Create an account first.",
+    "auth/user-disabled": "This account has been disabled.",
+    "auth/too-many-requests": "Too many attempts. Wait a few minutes and try again.",
+    "auth/network-request-failed": "Network error. Check your connection and try again.",
+    "auth/operation-not-allowed": "Email/password sign-in is not enabled yet in the Firebase Console (see SETUP.md)."
+  };
+  return map[code] || ("Something went wrong (" + (code || "unknown error") + "). Please try again.");
+}
+function setAuthMode(mode) {
+  state.authMode = mode;
+  $("loginTabBtn").classList.toggle("active", mode === "login");
+  $("registerTabBtn").classList.toggle("active", mode === "register");
+  show($("usernameField"), mode === "register");
+  $("authSubmitBtn").textContent = mode === "register" ? "Create account" : "Log in";
+  $("passwordInput").autocomplete = mode === "register" ? "new-password" : "current-password";
+  setBox($("authError"), ""); setBox($("authOk"), "");
+}
+$("loginTabBtn").addEventListener("click", () => setAuthMode("login"));
+$("registerTabBtn").addEventListener("click", () => setAuthMode("register"));
+$("guestBtn").addEventListener("click", enterGuest);
+
+function refreshSetupNotice() {
+  const problems = [];
+  if (!FIREBASE_READY) problems.push("Firebase is not configured yet: paste the web apiKey and appId into FIREBASE_CONFIG in index.html (see SETUP.md). Account creation and login are disabled until then — market browsing still works.");
+  if (!FINNHUB_READY) problems.push("Finnhub API key is not set yet, so live quotes and the stock directory are unavailable until it is added.");
+  const notice = $("setupNotice");
+  notice.textContent = problems.join(" ");
+  show(notice, problems.length > 0);
+  $("authSubmitBtn").disabled = !FIREBASE_READY;
+  $("forgotBtn").disabled = !FIREBASE_READY;
+}
+
+$("authForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!FIREBASE_READY || !auth) return;
+  const email = $("emailInput").value.trim();
+  const password = $("passwordInput").value;
+  setBox($("authError"), ""); setBox($("authOk"), "");
+  if (!email || !password) { setBox($("authError"), "Enter your email and password.", "error"); return; }
+  const btn = $("authSubmitBtn");
+  btn.disabled = true;
+  try {
+    if (state.authMode === "register") {
+      const username = $("usernameInput").value.trim();
+      if (!/^[A-Za-z0-9_-]{3,24}$/.test(username)) {
+        setBox($("authError"), "Username must be 3–24 characters: letters, numbers, underscore, or hyphen.", "error");
+        return;
+      }
+      if (password.length < 6) { setBox($("authError"), "Password must be at least 6 characters.", "error"); return; }
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(cred.user, { displayName: username });
+      await sendEmailVerification(cred.user);
+      /* onAuthStateChanged routes unverified users to the verify screen. */
+    } else {
+      await signInWithEmailAndPassword(auth, email, password);
+    }
+  } catch (err) {
+    setBox($("authError"), friendlyAuthError(err), "error");
+  } finally {
+    btn.disabled = !FIREBASE_READY;
+  }
+});
+
+$("forgotBtn").addEventListener("click", async () => {
+  if (!FIREBASE_READY || !auth) return;
+  const email = $("emailInput").value.trim();
+  if (!email) { setBox($("authError"), "Type your email above first, then tap Forgot password.", "error"); return; }
+  try {
+    await sendPasswordResetEmail(auth, email);
+    setBox($("authOk"), "Password reset email sent to " + email + ".", "ok");
+  } catch (err) {
+    setBox($("authError"), friendlyAuthError(err), "error");
+  }
+});
+
+$("resendBtn").addEventListener("click", async () => {
+  if (!state.user) return;
+  if (Date.now() < state.resendCooldownUntil) {
+    setBox($("verifyError"), "Please wait a minute before resending.", "error"); return;
+  }
+  try {
+    await sendEmailVerification(state.user);
+    state.resendCooldownUntil = Date.now() + 60000;
+    setBox($("verifyError"), "");
+    setBox($("verifyOk"), "Verification email resent. Check your inbox and spam folder.", "ok");
+  } catch (err) {
+    setBox($("verifyError"), friendlyAuthError(err), "error");
+  }
+});
+$("verifiedRefreshBtn").addEventListener("click", async () => {
+  if (!state.user) return;
+  try {
+    await state.user.reload();
+    if (state.user.emailVerified) {
+      await state.user.getIdToken(true); /* refresh claims so database rules see email_verified */
+      await handleVerifiedUser(state.user);
+    } else {
+      setBox($("verifyError"), "Still not verified. Click the link in the email first, then try again.", "error");
+    }
+  } catch (err) {
+    setBox($("verifyError"), friendlyAuthError(err), "error");
+  }
+});
+$("verifyLogoutBtn").addEventListener("click", async () => { if (auth) await signOut(auth); });
+
+async function handleVerifiedUser(user) {
+  try { await user.getIdToken(true); } catch (e) { /* rules may need a fresh login if this fails */ }
+  state.guest = false;
+  showView("app");
+  switchTab("markets");
+  await ensureAccount(user);
+  subscribeAccount(user);
+  subscribeLeaderboard();
+  renderAll();
+  refreshQuotes(true);
+}
+
+async function ensureAccount(user) {
+  const accountRef = ref(db, "accounts/" + user.uid);
+  const snap = await get(accountRef);
+  if (!snap.exists()) {
+    const username = user.displayName || (user.email ? user.email.split("@")[0] : "trader");
+    const fresh = createAccount({ username, email: user.email || "", now: Date.now() });
+    fresh.createdAt = serverTimestamp();
+    fresh.updatedAt = serverTimestamp();
+    await set(accountRef, fresh);
+  }
+}
+function subscribeAccount(user) {
+  if (state.unsubAccount) state.unsubAccount();
+  state.unsubAccount = onValue(ref(db, "accounts/" + user.uid), (snap) => {
+    state.account = snap.exists() ? normalizeAccount(snap.val()) : null;
+    renderAll();
+    refreshQuotes(false);
+  }, (err) => {
+    console.error("Account listener error", err);
+  });
+}
+function subscribeLeaderboard() {
+  if (state.unsubLeaderboard) state.unsubLeaderboard();
+  state.unsubLeaderboard = onValue(ref(db, "leaderboard"), (snap) => {
+    const rows = [];
+    if (snap.exists()) {
+      const data = snap.val() || {};
+      for (const uid of Object.keys(data)) {
+        const row = data[uid] || {};
+        if (typeof row.username === "string" && Number.isFinite(row.equityUSD)) {
+          rows.push({ uid, username: row.username, equityUSD: row.equityUSD, pnlUSD: Number.isFinite(row.pnlUSD) ? row.pnlUSD : row.equityUSD - STARTING_CASH_USD });
+        }
+      }
+    }
+    rows.sort((a, b) => b.equityUSD - a.equityUSD);
+    state.leaderboardRows = rows;
+    renderLeaderboard();
+  }, (err) => console.error("Leaderboard listener error", err));
+}
+
+if (auth) {
+  onAuthStateChanged(auth, async (user) => {
+    state.user = user;
+    if (!user) {
+      if (state.unsubAccount) { state.unsubAccount(); state.unsubAccount = null; }
+      if (state.unsubLeaderboard) { state.unsubLeaderboard(); state.unsubLeaderboard = null; }
+      state.account = null;
+      if (!state.guest) showView("auth"); else updateHeader();
+      renderAll();
+      return;
+    }
+    if (!user.emailVerified) {
+      $("verifyEmail").textContent = user.email || "";
+      setBox($("verifyError"), ""); setBox($("verifyOk"), "");
+      showView("verify");
+      return;
+    }
+    await handleVerifiedUser(user);
+  });
+}
+
+/* ================= FX (USD/CAD) ================= */
+async function loadFx() {
+  const cacheKey = "tradelab_fx_usdcad_v1";
+  try {
+    const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+    if (cached && Date.now() - cached.fetchedAt < 12 * 3600 * 1000 && cached.rate > 0) {
+      state.fx = cached; renderFx(); return;
+    }
+  } catch (e) { /* cache is best-effort */ }
+  try {
+    const res = await fetch("https://api.frankfurter.app/latest?from=USD&to=CAD");
+    if (!res.ok) throw new Error("FX request failed (" + res.status + ")");
+    const data = await res.json();
+    const rate = data && data.rates ? data.rates.CAD : null;
+    if (!Number.isFinite(rate) || rate <= 0) throw new Error("FX response had no CAD rate");
+    state.fx = { rate, date: data.date || "", fetchedAt: Date.now() };
+    state.fxError = null;
+    try { localStorage.setItem(cacheKey, JSON.stringify(state.fx)); } catch (e) { /* ignore */ }
+  } catch (err) {
+    state.fxError = "USD/CAD exchange rate unavailable — TSX prices cannot be converted, so TSX trading is paused rather than mixing currencies.";
+    console.error(err);
+  }
+  renderFx();
+  renderAll();
+}
+function renderFx() {
+  $("fxInfo").textContent = state.fx
+    ? "1 USD = " + state.fx.rate.toFixed(4) + " CAD" + (state.fx.date ? " (" + state.fx.date + ", Frankfurter)" : " (Frankfurter)") + " · Account currency: USD"
+    : (state.fxError || "FX rate loading…");
+}
+
+/* ================= Stock directory (Finnhub) ================= */
+async function fetchDirectory(exchange) {
+  const market = exchange === "TO" ? "TSX" : "US";
+  const cacheKey = "tradelab_dir_" + exchange + "_v1";
+  try {
+    const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+    if (cached && Date.now() - cached.fetchedAt < 24 * 3600 * 1000 && Array.isArray(cached.items) && cached.items.length) {
+      return cached.items;
+    }
+  } catch (e) { /* cache is best-effort */ }
+  if (!FINNHUB_READY) throw new Error("Finnhub API key is not set yet (see SETUP.md).");
+  const url = "https://finnhub.io/api/v1/stock/symbol?exchange=" + exchange + "&token=" + encodeURIComponent(FINNHUB_API_KEY);
+  const res = await fetch(url);
+  if (res.status === 429) throw new Error(market + " directory: Finnhub rate limit hit (429). Wait a minute and retry.");
+  if (!res.ok) throw new Error(market + " directory request failed (" + res.status + ").");
+  const data = await res.json();
+  if (!Array.isArray(data)) throw new Error(market + " directory returned unexpected data.");
+  const seen = new Set();
+  const items = [];
+  for (const item of data) {
+    if (!item || typeof item.symbol !== "string" || !item.symbol) continue;
+    const symbol = item.symbol.toUpperCase();
+    if (seen.has(symbol)) continue;
+    seen.add(symbol);
+    items.push({
+      symbol,
+      description: typeof item.description === "string" && item.description ? item.description : symbol,
+      currency: typeof item.currency === "string" && item.currency ? item.currency : (market === "TSX" ? "CAD" : "USD"),
+      type: typeof item.type === "string" ? item.type : "",
+      market
     });
+  }
+  items.sort((a, b) => a.symbol.localeCompare(b.symbol));
+  try { localStorage.setItem(cacheKey, JSON.stringify({ fetchedAt: Date.now(), items })); } catch (e) { /* quota: ignore */ }
+  return items;
+}
+async function loadDirectories() {
+  if (state.directoryLoading) return;
+  state.directoryLoading = true;
+  renderDirectoryStatus();
+  const [us, tsx] = await Promise.allSettled([fetchDirectory("US"), fetchDirectory("TO")]);
+  if (us.status === "fulfilled") { state.directory.US = us.value; delete state.directoryErrors.US; }
+  else state.directoryErrors.US = us.reason.message;
+  if (tsx.status === "fulfilled") { state.directory.TSX = tsx.value; delete state.directoryErrors.TSX; }
+  else state.directoryErrors.TSX = tsx.reason.message;
+  state.directoryLoading = false;
+  renderDirectoryStatus();
+  renderStockList();
+}
+function renderDirectoryStatus() {
+  const us = state.directory.US.length, tsx = state.directory.TSX.length;
+  $("directoryStatus").textContent = state.directoryLoading
+    ? "Loading full US + TSX symbol directories from Finnhub…"
+    : (us || tsx)
+      ? "Directory loaded: " + us.toLocaleString() + " US symbols · " + tsx.toLocaleString() + " TSX symbols (cached 24h). Showing the watchlist until you search or pick a market."
+      : "Stock directory not loaded yet — watchlist shown below.";
+  const errors = Object.values(state.directoryErrors);
+  const box = $("directoryError");
+  box.replaceChildren();
+  if (errors.length) {
+    box.appendChild(el("div", null, errors.join(" ")));
+    const retry = el("button", "btn btn-ghost btn-sm mt-2", "Retry directory load");
+    retry.type = "button";
+    retry.addEventListener("click", loadDirectories);
+    box.appendChild(retry);
+  }
+  show(box, errors.length > 0);
+}
+function currentListItems() {
+  const q = state.query.trim().toUpperCase();
+  let pool;
+  if (!q && state.marketFilter === "ALL") pool = WATCHLIST;
+  else if (state.marketFilter === "US") pool = state.directory.US.length ? state.directory.US : WATCHLIST.filter((s) => s.market === "US");
+  else if (state.marketFilter === "TSX") pool = state.directory.TSX.length ? state.directory.TSX : WATCHLIST.filter((s) => s.market === "TSX");
+  else pool = [...state.directory.US, ...state.directory.TSX].length ? [...state.directory.US, ...state.directory.TSX] : WATCHLIST;
+  if (!q) return pool;
+  const exact = [], prefix = [], rest = [];
+  for (const item of pool) {
+    const sym = item.symbol.toUpperCase();
+    const name = item.description.toUpperCase();
+    if (sym === q) exact.push(item);
+    else if (sym.startsWith(q)) prefix.push(item);
+    else if (sym.includes(q) || name.includes(q)) rest.push(item);
+  }
+  return [...exact, ...prefix, ...rest];
+}
 
-    // --- APP STATE ---
-    const STARTING_CREDITS = 100000;
-    let generatedCode = '';
-    let liveLeaderboard = [];
-    let state = {
-      user: null,
-      cash: STARTING_CREDITS,
-      holdings: {}, // { symbol: { shares, avgCost } }
-      selectedSymbol: 'AAPL',
-      marketFilter: 'ALL',
-      orderSide: 'BUY'
-    };
-
-    function sanitizeKey(str) {
-      return String(str || 'trader').toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-    }
-
-    function fmtMoney(val) {
-      return '$' + Number(val || 0).toLocaleString('en-US', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      });
-    }
-
-    function getStock(symbol) {
-      return STOCKS.find(s => s.symbol === symbol) || STOCKS[0];
-    }
-
-    function calculateNetEquity() {
-      let holdingsVal = 0;
-      for (const [sym, pos] of Object.entries(state.holdings || {})) {
-        const s = getStock(sym);
-        holdingsVal += (pos.shares || 0) * s.price;
-      }
-      return {
-        equity: (state.cash || 0) + holdingsVal,
-        holdingsVal
-      };
-    }
-
-    // --- FIREBASE MULTIPLAYER LEADERBOARD ---
-    async function syncPlayerToFirebase() {
-      if (!state.user || !FIREBASE_DB_URL) return;
-      const baseUrl = FIREBASE_DB_URL.replace(/\/+$/, '');
-      const key = sanitizeKey(state.user.email || state.user.username);
-      const { equity } = calculateNetEquity();
-      const topMarket = state.marketFilter === 'ALL' ? 'US / TSX' : state.marketFilter;
-
+/* ================= Quotes ================= */
+function quoteStatus(item) {
+  const q = state.quotes.get(item.symbol);
+  if (!q || !Number.isFinite(q.price) || q.price <= 0) return { label: "UNAVAILABLE", cls: "badge badge-down", quote: null, fresh: false };
+  const ageMs = Date.now() - q.fetchedAt;
+  if (ageMs > 90000) return { label: "STALE", cls: "badge badge-warn", quote: q, fresh: false };
+  if (item.market === "TSX") return { label: "DELAYED / UNVERIFIED", cls: "badge badge-warn", quote: q, fresh: true };
+  return { label: "LIVE", cls: "badge badge-live", quote: q, fresh: true };
+}
+function quotesUSDMap() {
+  const map = new Map();
+  const add = (symbol, currency) => {
+    const q = state.quotes.get(symbol);
+    if (!q || !(q.price > 0)) return;
+    const usd = convertToUSD(q.price, currency, state.fx ? state.fx.rate : null);
+    if (usd !== null) map.set(symbol, usd);
+  };
+  for (const item of WATCHLIST) add(item.symbol, item.currency);
+  if (state.selected) add(state.selected.symbol, state.selected.currency);
+  if (state.account) for (const k of Object.keys(state.account.holdings)) {
+    const h = state.account.holdings[k]; add(h.symbol, h.currency);
+  }
+  return map;
+}
+function neededQuoteItems() {
+  const bySymbol = new Map();
+  for (const item of WATCHLIST) bySymbol.set(item.symbol, item);
+  if (state.selected) bySymbol.set(state.selected.symbol, state.selected);
+  if (state.account) for (const k of Object.keys(state.account.holdings)) {
+    const h = state.account.holdings[k];
+    if (!bySymbol.has(h.symbol)) bySymbol.set(h.symbol, { symbol: h.symbol, description: h.name, market: h.market, currency: h.currency, type: "" });
+  }
+  /* Also quote the visible rows (capped) so search results show prices. */
+  for (const item of currentListItems().slice(0, 10)) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
+  return [...bySymbol.values()];
+}
+let quoteRefreshRunning = false;
+async function refreshQuotes(force) {
+  if (!FINNHUB_READY || quoteRefreshRunning) return;
+  if (Date.now() < state.quoteBackoffUntil) return;
+  quoteRefreshRunning = true;
+  try {
+    for (const item of neededQuoteItems()) {
+      if (Date.now() < state.quoteBackoffUntil) break;
+      const existing = state.quotes.get(item.symbol);
+      if (!force && existing && Date.now() - existing.fetchedAt < 25000) continue;
       try {
-        await fetch(`${baseUrl}/leaderboard/${key}.json`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: key,
-            name: state.user.username || state.user.email,
-            market: topMarket,
-            equity: Number(equity.toFixed(2)),
-            updatedAt: Date.now()
-          })
-        });
-      } catch (err) {
-        console.error('Leaderboard sync error:', err);
-      }
-    }
-
-    async function fetchFirebaseLeaderboard() {
-      if (!FIREBASE_DB_URL) {
-        liveLeaderboard = [];
-        return;
-      }
-      const baseUrl = FIREBASE_DB_URL.replace(/\/+$/, '');
-      try {
-        const res = await fetch(`${baseUrl}/leaderboard.json`);
-        if (!res.ok) return;
+        const url = "https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(item.symbol) + "&token=" + encodeURIComponent(FINNHUB_API_KEY);
+        const res = await fetch(url);
+        if (res.status === 429) {
+          state.quoteBackoffUntil = Date.now() + 60000;
+          console.warn("Finnhub rate limit (429); backing off quotes for 60s.");
+          break;
+        }
+        if (!res.ok) throw new Error("quote " + res.status);
         const data = await res.json();
-        if (!data || typeof data !== 'object') {
-          liveLeaderboard = [];
-          return;
-        }
-        liveLeaderboard = Object.entries(data)
-          .map(([id, entry]) => ({ id, ...entry }))
-          .filter(entry => entry && typeof entry.equity === 'number')
-          .sort((a, b) => b.equity - a.equity);
-      } catch (err) {
-        console.error('Leaderboard load error:', err);
-      }
-    }
-
-    // --- REAL FINNHUB MARKET QUOTES ---
-    async function fetchRealMarketPrices() {
-      const badge = document.getElementById('feed-badge');
-      const modeLabel = document.getElementById('chart-mode-label');
-
-      if (!FINNHUB_API_KEY || FINNHUB_API_KEY.includes('PASTE_')) {
-        if (badge) badge.textContent = '● ADD FINNHUB KEY';
-        if (modeLabel) modeLabel.textContent = 'ADD FINNHUB_API_KEY FOR LIVE US QUOTES';
-        return {};
-      }
-
-      if (badge) badge.textContent = '● LIVE FEED';
-      if (modeLabel) modeLabel.textContent = 'FINNHUB LIVE QUOTES (15s POLL)';
-
-      const tickChanges = {};
-      for (const stock of STOCKS) {
-        // Finnhub free quote endpoint supports US symbols; TSX (.TO) keeps previous/fallback price
-        if (stock.symbol.endsWith('.TO')) continue;
-
-        try {
-          const res = await fetch(
-            `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(stock.symbol)}&token=${encodeURIComponent(FINNHUB_API_KEY)}`
-          );
-          if (!res.ok) continue;
-          const quote = await res.json();
-
-          if (quote && typeof quote.c === 'number' && quote.c > 0) {
-            const nextPrice = +quote.c.toFixed(2);
-            if (typeof quote.pc === 'number' && quote.pc > 0) {
-              stock.prevClose = +quote.pc.toFixed(2);
-            }
-            if (nextPrice > stock.price) tickChanges[stock.symbol] = 'up';
-            else if (nextPrice < stock.price) tickChanges[stock.symbol] = 'down';
-
-            stock.price = nextPrice;
-            const lastHist = stock.history[stock.history.length - 1];
-            if (lastHist !== nextPrice) {
-              stock.history.push(nextPrice);
-              if (stock.history.length > 40) stock.history.shift();
-            }
-          }
-        } catch (err) {
-          console.error(`Quote error for ${stock.symbol}:`, err);
-        }
-      }
-      return tickChanges;
-    }
-
-    function saveState() {
-      if (state.user) {
-        localStorage.setItem('tradelab_' + state.user.email, JSON.stringify(state));
-        syncPlayerToFirebase();
-      }
-    }
-
-    // --- AUTH FLOW ---
-    function handleSendCode(e) {
-      e.preventDefault();
-      const email = document.getElementById('login-email').value.trim();
-      if (!email) return;
-
-      generatedCode = String(Math.floor(100000 + Math.random() * 900000));
-      document.getElementById('display-email').textContent = email;
-      document.getElementById('toast-code').textContent = generatedCode;
-      document.getElementById('modal-code').textContent = generatedCode;
-
-      document.getElementById('auth-step-1').classList.add('hidden');
-      document.getElementById('auth-step-2').classList.remove('hidden');
-      document.getElementById('step-dot-2').classList.replace('bg-border', 'bg-accent');
-
-      setTimeout(() => {
-        document.getElementById('gmail-toast').classList.remove('hidden');
-      }, 450);
-    }
-
-    function openGmailModal() {
-      document.getElementById('gmail-modal').classList.remove('hidden');
-    }
-
-    function autoFillCode() {
-      document.getElementById('login-code').value = generatedCode;
-      document.getElementById('code-error').classList.add('hidden');
-    }
-
-    function handleVerifyCode(e) {
-      e.preventDefault();
-      const entered = document.getElementById('login-code').value.trim();
-      if (entered !== generatedCode) {
-        document.getElementById('code-error').classList.remove('hidden');
-        return;
-      }
-      document.getElementById('code-error').classList.add('hidden');
-      document.getElementById('gmail-toast').classList.add('hidden');
-      document.getElementById('auth-step-2').classList.add('hidden');
-      document.getElementById('auth-step-3').classList.remove('hidden');
-      document.getElementById('step-dot-3').classList.replace('bg-border', 'bg-accent');
-    }
-
-    function resetAuth() {
-      document.getElementById('auth-step-2').classList.add('hidden');
-      document.getElementById('auth-step-1').classList.remove('hidden');
-      document.getElementById('step-dot-2').classList.replace('bg-accent', 'bg-border');
-    }
-
-    async function handleCompleteLogin(e) {
-      e.preventDefault();
-      const email = document.getElementById('login-email').value.trim();
-      const username = document.getElementById('login-username').value.trim() || email.split('@')[0];
-
-      const saved = localStorage.getItem('tradelab_' + email);
-      if (saved) {
-        state = JSON.parse(saved);
-        state.user = { ...state.user, email, username };
-      } else {
-        state.user = { email, username };
-        state.cash = STARTING_CREDITS;
-        state.holdings = {};
-      }
-      saveState();
-
-      document.getElementById('auth-screen').classList.add('hidden');
-      document.getElementById('app-screen').classList.remove('hidden');
-      refreshAllUI();
-      await liveMarketLoop();
-    }
-
-    function logout() {
-      document.getElementById('app-screen').classList.add('hidden');
-      document.getElementById('auth-screen').classList.remove('hidden');
-      document.getElementById('auth-step-3').classList.add('hidden');
-      document.getElementById('auth-step-1').classList.remove('hidden');
-      document.getElementById('step-dot-2').classList.replace('bg-accent', 'bg-border');
-      document.getElementById('step-dot-3').classList.replace('bg-accent', 'bg-border');
-    }
-
-    // --- NAVIGATION & FILTERS ---
-    function switchTab(tabName) {
-      ['markets', 'portfolio', 'leaderboard'].forEach(t => {
-        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tabName);
-      });
-      document.querySelectorAll('.nav-btn').forEach(btn => {
-        const active = btn.dataset.tab === tabName;
-        if (btn.closest('header')) {
-          btn.className = active
-            ? 'nav-btn px-4 py-1.5 rounded-lg text-xs font-semibold bg-accent text-black transition'
-            : 'nav-btn px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+        if (data && Number.isFinite(data.c) && data.c > 0) {
+          state.quotes.set(item.symbol, {
+            price: data.c,
+            change: Number.isFinite(data.d) ? data.d : null,
+            changePct: Number.isFinite(data.dp) ? data.dp : null,
+            fetchedAt: Date.now()
+          });
+          const hist = state.quoteHistory.get(item.symbol) || [];
+          hist.push(data.c);
+          state.quoteHistory.set(item.symbol, hist.slice(-60));
         } else {
-          btn.className = active
-            ? 'nav-btn flex flex-col items-center gap-0.5 px-4 py-1 text-accent text-xs font-semibold'
-            : 'nav-btn flex flex-col items-center gap-0.5 px-4 py-1 text-slate-400 text-xs font-semibold';
+          /* Zero/empty quote = unavailable (common for TSX on lower Finnhub plans). Never invent a price. */
+          state.quotes.delete(item.symbol);
         }
-      });
-      refreshAllUI();
-    }
-
-    function setMarketFilter(filter) {
-      state.marketFilter = filter;
-      document.querySelectorAll('.filter-btn').forEach(btn => {
-        const active = btn.dataset.filter === filter;
-        btn.className = active
-          ? 'filter-btn flex-1 py-1.5 rounded-lg text-xs font-semibold bg-white text-black transition'
-          : 'filter-btn flex-1 py-1.5 rounded-lg text-xs font-semibold bg-bg text-slate-400 hover:text-white border border-border transition';
-      });
-      renderStockList();
-      syncPlayerToFirebase();
-    }
-
-    function selectStock(symbol) {
-      state.selectedSymbol = symbol;
-      renderStockList();
-      renderStockDetail();
-      updateOrderPreview();
-    }
-
-    // --- RENDERING ---
-    function renderStockList(tickChanges = {}) {
-      const container = document.getElementById('stock-list');
-      if (!container) return;
-      const query = (document.getElementById('stock-search')?.value || '').trim().toLowerCase();
-
-      const filtered = STOCKS.filter(s => {
-        const matchesMarket = state.marketFilter === 'ALL' || s.market === state.marketFilter;
-        const matchesQuery = !query ||
-          s.symbol.toLowerCase().includes(query) ||
-          s.name.toLowerCase().includes(query);
-        return matchesMarket && matchesQuery;
-      });
-
-      container.innerHTML = filtered.map(s => {
-        const diff = s.price - s.prevClose;
-        const pct = s.prevClose ? (diff / s.prevClose) * 100 : 0;
-        const isUp = diff >= 0;
-        const active = s.symbol === state.selectedSymbol;
-        const flashClass = tickChanges[s.symbol] === 'up'
-          ? 'tick-up'
-          : tickChanges[s.symbol] === 'down'
-          ? 'tick-down'
-          : '';
-
-        return `
-          <button type="button" onclick="selectStock('${s.symbol}')"
-            class="w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition ${flashClass} ${
-              active ? 'bg-cardHover border-l-2 border-l-accent' : 'hover:bg-cardHover/60'
-            }">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="font-mono font-bold text-sm text-white">${s.symbol}</span>
-                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-bg text-slate-400 border border-border">${s.market}</span>
-              </div>
-              <p class="text-xs text-slate-400 truncate mt-0.5">${s.name}</p>
-            </div>
-            <div class="text-right shrink-0">
-              <div class="font-mono font-bold text-sm text-white">${fmtMoney(s.price)}</div>
-              <div class="font-mono text-xs font-semibold ${isUp ? 'text-accent' : 'text-danger'}">
-                ${isUp ? '+' : ''}${pct.toFixed(2)}%
-              </div>
-            </div>
-          </button>
-        `;
-      }).join('') || `<div class="p-6 text-center text-xs text-slate-400">No matching stocks found.</div>`;
-    }
-
-    function renderPriceChart(stock) {
-      const lineEl = document.getElementById('chart-line');
-      const areaEl = document.getElementById('chart-area');
-      if (!lineEl || !areaEl || !stock.history.length) return;
-
-      const prices = stock.history;
-      const min = Math.min(...prices);
-      const max = Math.max(...prices);
-      const span = max - min || 1;
-      const w = 600;
-      const h = 180;
-      const pad = 12;
-
-      const pts = prices.map((p, idx) => {
-        const x = prices.length === 1 ? w / 2 : (idx / (prices.length - 1)) * w;
-        const y = h - pad - ((p - min) / span) * (h - pad * 2);
-        return [x.toFixed(1), y.toFixed(1)];
-      });
-
-      const linePath = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt[0]} ${pt[1]}`).join(' ');
-      const areaPath = `${linePath} L ${pts[pts.length - 1][0]} ${h} L ${pts[0][0]} ${h} Z`;
-
-      const isUp = stock.price >= stock.prevClose;
-      const strokeColor = isUp ? '#00c805' : '#ff5000';
-
-      lineEl.setAttribute('stroke', strokeColor);
-      lineEl.setAttribute('d', linePath);
-      areaEl.setAttribute('d', areaPath);
-    }
-
-    function renderStockDetail() {
-      const s = getStock(state.selectedSymbol);
-      const diff = s.price - s.prevClose;
-      const pct = s.prevClose ? (diff / s.prevClose) * 100 : 0;
-      const isUp = diff >= 0;
-
-      document.getElementById('detail-symbol').textContent = s.symbol;
-      document.getElementById('detail-exchange').textContent = s.exchange;
-      document.getElementById('detail-name').textContent = s.name;
-      document.getElementById('detail-price').textContent = fmtMoney(s.price);
-
-      const changeEl = document.getElementById('detail-change');
-      changeEl.textContent = `${isUp ? '+' : ''}${fmtMoney(diff)} (${isUp ? '+' : ''}${pct.toFixed(2)}%) Today`;
-      changeEl.className = `text-xs font-mono font-semibold ${isUp ? 'text-accent' : 'text-danger'}`;
-
-      const { equity } = calculateNetEquity();
-      document.getElementById('header-equity').textContent = fmtMoney(equity);
-      document.getElementById('trade-cash').textContent = fmtMoney(state.cash);
-
-      renderPriceChart(s);
-    }
-
-    function setOrderSide(side) {
-      state.orderSide = side;
-      const buyBtn = document.getElementById('btn-side-buy');
-      const sellBtn = document.getElementById('btn-side-sell');
-      const submitBtn = document.getElementById('submit-order-btn');
-
-      if (side === 'BUY') {
-        buyBtn.className = 'px-5 py-1.5 rounded-lg text-xs font-bold bg-accent text-black transition';
-        sellBtn.className = 'px-5 py-1.5 rounded-lg text-xs font-bold bg-bg text-slate-400 hover:text-white border border-border transition';
-        submitBtn.textContent = 'Submit Buy Order';
-        submitBtn.className = 'mt-4 w-full bg-accent hover:bg-accentDark text-black font-bold py-3 rounded-xl text-sm transition shadow-lg';
-      } else {
-        sellBtn.className = 'px-5 py-1.5 rounded-lg text-xs font-bold bg-danger text-white transition';
-        buyBtn.className = 'px-5 py-1.5 rounded-lg text-xs font-bold bg-bg text-slate-400 hover:text-white border border-border transition';
-        submitBtn.textContent = 'Submit Sell Order';
-        submitBtn.className = 'mt-4 w-full bg-danger hover:opacity-90 text-white font-bold py-3 rounded-xl text-sm transition shadow-lg';
+      } catch (err) {
+        console.warn("Quote failed for", item.symbol, err);
       }
-      updateOrderPreview();
+      renderStockList(); renderDetail(); renderPortfolio(); updateHeader();
+      await new Promise((r) => setTimeout(r, 250)); /* stay well under free-tier rate limits */
     }
+  } finally {
+    quoteRefreshRunning = false;
+    maybeUpdateLeaderboard(false);
+  }
+}
+setInterval(() => refreshQuotes(false), 30000);
 
-    function setMaxShares() {
-      const s = getStock(state.selectedSymbol);
-      const qtyInput = document.getElementById('order-qty');
-      if (state.orderSide === 'BUY') {
-        qtyInput.value = Math.max(0, Math.floor(state.cash / s.price));
-      } else {
-        const held = state.holdings[s.symbol]?.shares || 0;
-        qtyInput.value = held;
-      }
-      updateOrderPreview();
+/* ================= Markets rendering ================= */
+document.querySelectorAll(".market-chip").forEach((chip) => chip.addEventListener("click", () => {
+  state.marketFilter = chip.dataset.market;
+  state.renderLimit = 100;
+  document.querySelectorAll(".market-chip").forEach((c) => c.classList.toggle("active", c === chip));
+  renderStockList();
+  refreshQuotes(false);
+}));
+$("searchInput").addEventListener("input", (e) => {
+  state.query = e.target.value;
+  state.renderLimit = 100;
+  renderStockList();
+  refreshQuotes(false);
+});
+$("loadMoreBtn").addEventListener("click", () => {
+  state.renderLimit += 100;
+  renderStockList();
+});
+
+function renderStockList() {
+  const list = $("stockList");
+  const items = currentListItems();
+  const visible = items.slice(0, state.renderLimit);
+  list.replaceChildren();
+  if (!visible.length) {
+    list.appendChild(el("div", "p-4 muted text-sm", state.query
+      ? "No symbols match your search in the loaded directory."
+      : "Nothing to show yet — the directory may still be loading."));
+  }
+  for (const item of visible) {
+    const status = quoteStatus(item);
+    const row = el("div", "stock-row" + (state.selected && state.selected.symbol === item.symbol ? " selected" : ""));
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
+    const left = el("div", "min-w-0 flex-1");
+    const titleLine = el("div", "flex items-center gap-2 flex-wrap");
+    titleLine.appendChild(el("span", "font-bold", item.symbol));
+    titleLine.appendChild(el("span", "badge", item.market));
+    titleLine.appendChild(el("span", status.cls, status.label));
+    left.appendChild(titleLine);
+    left.appendChild(el("div", "muted text-sm truncate", item.description));
+    row.appendChild(left);
+    const right = el("div", "text-right");
+    right.appendChild(el("div", "font-bold", status.quote ? fmtNative(status.quote.price, item.currency) : "—"));
+    if (status.quote && Number.isFinite(status.quote.changePct)) {
+      const pct = status.quote.changePct;
+      right.appendChild(el("div", "text-sm " + pnlClass(pct), (pct > 0 ? "+" : "") + pct.toFixed(2) + "%"));
+    } else {
+      right.appendChild(el("div", "text-sm muted", item.currency));
     }
+    row.appendChild(right);
+    const select = () => selectStock(item);
+    row.addEventListener("click", select);
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(); } });
+    list.appendChild(row);
+  }
+  $("showingInfo").textContent = items.length
+    ? "Showing " + visible.length.toLocaleString() + " of " + items.length.toLocaleString() + " symbols"
+    : "";
+  show($("loadMoreBtn"), items.length > visible.length);
+}
 
-    function updateOrderPreview() {
-      const s = getStock(state.selectedSymbol);
-      const qty = Math.max(0, Math.floor(Number(document.getElementById('order-qty')?.value || 0)));
-      const held = state.holdings[s.symbol]?.shares || 0;
+function selectStock(item) {
+  state.selected = item;
+  show($("detailPanel"), true);
+  setBox($("tradeMsg"), "");
+  renderStockList();
+  renderDetail();
+  refreshQuotes(true);
+  $("detailPanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
 
-      document.getElementById('order-total').textContent = fmtMoney(qty * s.price);
-      document.getElementById('order-held').textContent = `${held} share${held === 1 ? '' : 's'}`;
+function renderDetail() {
+  const item = state.selected;
+  if (!item) { show($("detailPanel"), false); return; }
+  show($("detailPanel"), true);
+  const status = quoteStatus(item);
+  $("detailSymbol").textContent = item.symbol;
+  $("detailMarket").textContent = item.market + " · " + item.currency + (item.type ? " · " + item.type : "");
+  const badge = $("detailQuoteBadge");
+  badge.textContent = status.label;
+  badge.className = status.cls;
+  $("detailName").textContent = item.description;
+  $("detailPrice").textContent = status.quote ? fmtNative(status.quote.price, item.currency) : "Price unavailable";
+  if (status.quote && Number.isFinite(status.quote.change)) {
+    const pct = Number.isFinite(status.quote.changePct) ? " (" + (status.quote.changePct > 0 ? "+" : "") + status.quote.changePct.toFixed(2) + "%)" : "";
+    $("detailChange").textContent = (status.quote.change > 0 ? "+" : "") + status.quote.change.toFixed(2) + " today" + pct;
+    $("detailChange").className = "text-sm " + pnlClass(status.quote.change);
+  } else {
+    $("detailChange").textContent = item.market === "TSX"
+      ? "No TSX quote returned — your Finnhub plan may not include Canadian market data. Trading is blocked without a valid quote."
+      : "Waiting for a valid quote…";
+    $("detailChange").className = "text-sm muted";
+  }
+  if (item.currency === "CAD" && status.quote) {
+    const usd = convertToUSD(status.quote.price, "CAD", state.fx ? state.fx.rate : null);
+    $("detailUsd").textContent = usd !== null
+      ? "≈ " + fmtUSD(usd) + " per share at the current USD/CAD rate. Trades settle in USD."
+      : "USD equivalent unavailable — FX rate missing, so TSX trading is paused.";
+  } else {
+    $("detailUsd").textContent = "";
+  }
+  const holding = state.account ? state.account.holdings[encodeSymbolKey(item.symbol)] : null;
+  $("detailOwned").textContent = holding
+    ? "You own " + holding.shares.toLocaleString() + " shares · avg cost " + fmtUSD(holding.avgCostUSD)
+    : (state.account ? "You don't own this yet." : "Log in with a verified account to trade.");
+  renderSparkline(item);
+  updateEstimate();
+}
+
+function renderSparkline(item) {
+  const svg = $("sparkline");
+  const hist = state.quoteHistory.get(item.symbol) || [];
+  svg.replaceChildren();
+  if (hist.length < 2) {
+    $("sparklineNote").textContent = "Sparkline builds from quotes seen this session.";
+    return;
+  }
+  $("sparklineNote").textContent = "Session quotes (" + hist.length + " points)";
+  const min = Math.min(...hist), max = Math.max(...hist), span = max - min || 1;
+  const points = hist.map((v, i) => {
+    const x = (i / (hist.length - 1)) * 214 + 3;
+    const y = 58 - ((v - min) / span) * 52;
+    return x.toFixed(1) + "," + y.toFixed(1);
+  }).join(" ");
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  line.setAttribute("points", points);
+  line.setAttribute("fill", "none");
+  line.setAttribute("stroke", hist[hist.length - 1] >= hist[0] ? "#00c805" : "#ff5000");
+  line.setAttribute("stroke-width", "2");
+  svg.appendChild(line);
+}
+
+function updateEstimate() {
+  const item = state.selected;
+  const qty = Number($("qtyInput").value);
+  if (!item || !Number.isInteger(qty) || qty < 1) { $("estTotal").textContent = "—"; return; }
+  const status = quoteStatus(item);
+  if (!status.quote) { $("estTotal").textContent = "— (no quote)"; return; }
+  const usd = convertToUSD(status.quote.price, item.currency, state.fx ? state.fx.rate : null);
+  $("estTotal").textContent = usd === null ? "— (FX unavailable)" : fmtUSD(usd * qty) + " USD";
+}
+$("qtyInput").addEventListener("input", updateEstimate);
+
+/* ================= Trading ================= */
+async function executeTrade(side) {
+  const item = state.selected;
+  const msg = $("tradeMsg");
+  if (!item) return;
+  if (!state.user || !state.user.emailVerified || !state.account || !db) {
+    setBox(msg, "Log in with a verified email account to trade. Guests can browse only.", "error");
+    return;
+  }
+  const qty = Number($("qtyInput").value);
+  const status = quoteStatus(item);
+  if (!status.quote || !status.fresh) {
+    setBox(msg, "No fresh valid quote for " + item.symbol + " (" + status.label + "), so this trade is blocked. We never trade on invented prices.", "error");
+    return;
+  }
+  const priceUSD = convertToUSD(status.quote.price, item.currency, state.fx ? state.fx.rate : null);
+  if (priceUSD === null) {
+    setBox(msg, "USD/CAD rate is unavailable, so this TSX trade is paused rather than mixing currencies.", "error");
+    return;
+  }
+  const order = {
+    side, symbol: item.symbol, name: item.description, market: item.market,
+    currency: item.currency, shares: qty, priceUSD,
+    nativePrice: status.quote.price, timestamp: Date.now(),
+    id: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+  };
+  /* Fast local pre-check for a friendly message; the transaction re-validates. */
+  const preCheck = applyTrade(state.account, order);
+  if (!preCheck.ok) { setBox(msg, preCheck.error, "error"); return; }
+
+  $("buyBtn").disabled = true; $("sellBtn").disabled = true;
+  let abortReason = null;
+  try {
+    const result = await runTransaction(ref(db, "accounts/" + state.user.uid), (current) => {
+      if (current === null) { abortReason = "Account not found in the cloud yet. Refresh and try again."; return undefined; }
+      const applied = applyTrade(current, order);
+      if (!applied.ok) { abortReason = applied.error; return undefined; }
+      return applied.account;
+    });
+    if (!result.committed) {
+      setBox(msg, abortReason || "Trade was not committed (your account changed at the same time). Please retry.", "error");
+      return;
     }
+    setBox(msg, (side === "buy" ? "Bought " : "Sold ") + qty.toLocaleString() + " × " + item.symbol +
+      " at " + fmtUSD(priceUSD) + " USD/share (" + fmtUSD(priceUSD * qty) + " total). Paper trade only.", "ok");
+    maybeUpdateLeaderboard(true);
+  } catch (err) {
+    console.error(err);
+    setBox(msg, "Trade failed to save: " + (err && err.message ? err.message : "unknown error"), "error");
+  } finally {
+    $("buyBtn").disabled = false; $("sellBtn").disabled = false;
+    renderAll();
+  }
+}
+$("buyBtn").addEventListener("click", () => executeTrade("buy"));
+$("sellBtn").addEventListener("click", () => executeTrade("sell"));
 
-    function executeOrder() {
-      const s = getStock(state.selectedSymbol);
-      const qty = Math.floor(Number(document.getElementById('order-qty')?.value || 0));
-      const feedback = document.getElementById('order-feedback');
+/* ================= Portfolio ================= */
+function renderPortfolio() {
+  const loggedIn = Boolean(state.user && state.user.emailVerified && state.account);
+  show($("portfolioGuest"), !loggedIn);
+  show($("portfolioBody"), loggedIn);
+  if (!loggedIn) return;
+  const account = state.account;
+  const quotes = quotesUSDMap();
+  const eq = computeEquity(account, quotes);
+  $("pfCash").textContent = fmtUSD(eq.cashUSD);
+  $("pfHoldings").textContent = fmtUSD(eq.holdingsValueUSD);
+  $("pfEquity").textContent = fmtUSD(eq.equityUSD);
+  const totalPnl = eq.equityUSD - STARTING_CASH_USD;
+  const pnlNode = $("pfPnl");
+  pnlNode.textContent = fmtSignedUSD(totalPnl);
+  pnlNode.className = "text-xl font-extrabold mt-1 " + pnlClass(totalPnl);
+  $("pfPnlDetail").textContent = "Unrealized " + fmtSignedUSD(eq.unrealizedPnlUSD) + " · Realized " + fmtSignedUSD(account.realizedPnlUSD);
 
-      feedback.classList.remove('hidden');
-      if (!qty || qty <= 0) {
-        feedback.textContent = 'Enter at least 1 share.';
-        feedback.className = 'text-center text-xs font-medium mt-2.5 text-danger';
-        return;
-      }
+  const warnings = [];
+  if (!eq.complete) warnings.push("Some holdings have no current quote (or no FX rate), so they are valued at average cost below. Equity is approximate until quotes arrive.");
+  if (state.fxError) warnings.push(state.fxError);
+  const warnBox = $("pfWarning");
+  warnBox.textContent = warnings.join(" ");
+  show(warnBox, warnings.length > 0);
 
-      if (state.orderSide === 'BUY') {
-        const cost = qty * s.price;
-        if (cost > state.cash) {
-          feedback.textContent = 'Insufficient cash balance for this order.';
-          feedback.className = 'text-center text-xs font-medium mt-2.5 text-danger';
-          return;
-        }
-        state.cash = +(state.cash - cost).toFixed(2);
-        const existing = state.holdings[s.symbol] || { shares: 0, avgCost: 0 };
-        const totalShares = existing.shares + qty;
-        const newAvg = ((existing.shares * existing.avgCost) + cost) / totalShares;
-        state.holdings[s.symbol] = { shares: totalShares, avgCost: +newAvg.toFixed(2) };
-        feedback.textContent = `Bought ${qty} ${s.symbol} @ ${fmtMoney(s.price)}.`;
-        feedback.className = 'text-center text-xs font-medium mt-2.5 text-accent';
-      } else {
-        const existing = state.holdings[s.symbol];
-        if (!existing || existing.shares < qty) {
-          feedback.textContent = `You only hold ${existing?.shares || 0} shares of ${s.symbol}.`;
-          feedback.className = 'text-center text-xs font-medium mt-2.5 text-danger';
-          return;
-        }
-        const proceeds = qty * s.price;
-        state.cash = +(state.cash + proceeds).toFixed(2);
-        const remaining = existing.shares - qty;
-        if (remaining === 0) delete state.holdings[s.symbol];
-        else existing.shares = remaining;
-        feedback.textContent = `Sold ${qty} ${s.symbol} @ ${fmtMoney(s.price)}.`;
-        feedback.className = 'text-center text-xs font-medium mt-2.5 text-accent';
-      }
+  const holdings = Object.values(account.holdings).sort((a, b) => a.symbol.localeCompare(b.symbol));
+  $("pfPositionsCount").textContent = "(" + holdings.length + " of " + MAX_POSITIONS + " max)";
+  const body = $("positionsBody");
+  body.replaceChildren();
+  show($("positionsEmpty"), holdings.length === 0);
+  for (const h of holdings) {
+    const q = quotes.get(h.symbol);
+    const hasQuote = Number.isFinite(q) && q > 0;
+    const px = hasQuote ? q : h.avgCostUSD;
+    const value = h.shares * px;
+    const pnl = (px - h.avgCostUSD) * h.shares;
+    const tr = el("tr");
+    const symCell = el("td");
+    symCell.appendChild(el("div", "font-bold", h.symbol));
+    symCell.appendChild(el("div", "muted text-xs", h.name + " · " + h.market));
+    tr.appendChild(symCell);
+    tr.appendChild(el("td", null, h.shares.toLocaleString()));
+    tr.appendChild(el("td", null, fmtUSD(h.avgCostUSD)));
+    tr.appendChild(el("td", hasQuote ? null : "muted", hasQuote ? fmtUSD(px) : "unavailable (avg cost used)"));
+    tr.appendChild(el("td", null, fmtUSD(value)));
+    tr.appendChild(el("td", pnlClass(pnl), fmtSignedUSD(pnl)));
+    body.appendChild(tr);
+  }
 
-      saveState();
-      refreshAllUI();
-    }
+  const tradesBody = $("tradesBody");
+  tradesBody.replaceChildren();
+  show($("tradesEmpty"), account.trades.length === 0);
+  for (const t of account.trades) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "muted", Number.isFinite(t.timestamp) ? new Date(t.timestamp).toLocaleString() : "—"));
+    tr.appendChild(el("td", t.side === "buy" ? "accent font-bold" : "danger font-bold", String(t.side || "").toUpperCase()));
+    tr.appendChild(el("td", "font-bold", t.symbol));
+    tr.appendChild(el("td", null, Number.isFinite(t.shares) ? t.shares.toLocaleString() : "—"));
+    tr.appendChild(el("td", null, fmtUSD(t.priceUSD)));
+    tr.appendChild(el("td", null, fmtUSD(t.totalUSD)));
+    tradesBody.appendChild(tr);
+  }
+}
 
-    function renderPortfolio() {
-      const { equity, holdingsVal } = calculateNetEquity();
-      const pnl = equity - STARTING_CREDITS;
-      const pnlPct = (pnl / STARTING_CREDITS) * 100;
-      const positions = Object.entries(state.holdings || {});
+/* ================= Leaderboard ================= */
+async function maybeUpdateLeaderboard(force) {
+  if (!db || !state.user || !state.user.emailVerified || !state.account) return;
+  if (!force && Date.now() - state.lastLeaderboardWrite < 30000) return;
+  state.lastLeaderboardWrite = Date.now();
+  const eq = computeEquity(state.account, quotesUSDMap());
+  try {
+    await set(ref(db, "leaderboard/" + state.user.uid), {
+      username: state.account.username,
+      equityUSD: Math.round(eq.equityUSD * 100) / 100,
+      pnlUSD: Math.round((eq.equityUSD - STARTING_CASH_USD) * 100) / 100,
+      updatedAt: serverTimestamp()
+    });
+  } catch (err) {
+    console.warn("Leaderboard update failed", err);
+  }
+}
+function renderLeaderboard() {
+  const loggedIn = Boolean(state.user && state.user.emailVerified);
+  show($("leaderboardGuest"), !loggedIn);
+  const list = $("leaderboardList");
+  list.replaceChildren();
+  if (!loggedIn) return;
+  if (!state.leaderboardRows.length) {
+    list.appendChild(el("div", "p-4 muted text-sm", "No standings yet — make a trade and you'll appear here."));
+    return;
+  }
+  state.leaderboardRows.forEach((row, i) => {
+    const isMe = state.user && row.uid === state.user.uid;
+    const div = el("div", "stock-row");
+    div.style.cursor = "default";
+    div.appendChild(el("span", "font-extrabold muted", "#" + (i + 1)));
+    const name = el("div", "flex-1 min-w-0");
+    name.appendChild(el("span", "font-bold", row.username + (isMe ? " (you)" : "")));
+    div.appendChild(name);
+    const right = el("div", "text-right");
+    right.appendChild(el("div", "font-bold", fmtUSD(row.equityUSD)));
+    right.appendChild(el("div", "text-sm " + pnlClass(row.pnlUSD), fmtSignedUSD(row.pnlUSD)));
+    div.appendChild(right);
+    list.appendChild(div);
+  });
+}
 
-      document.getElementById('port-equity').textContent = fmtMoney(equity);
-      const pnlEl = document.getElementById('port-total-pnl');
-      pnlEl.textContent = `${pnl >= 0 ? '+' : ''}${fmtMoney(pnl)} (${pnl >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%) All-Time`;
-      pnlEl.className = `text-xs font-mono mt-1 ${pnl >= 0 ? 'text-accent' : 'text-danger'}`;
+function renderAll() {
+  renderStockList();
+  renderDetail();
+  renderPortfolio();
+  renderLeaderboard();
+  updateHeader();
+}
 
-      document.getElementById('port-cash').textContent = fmtMoney(state.cash);
-      document.getElementById('port-holdings-val').textContent = fmtMoney(holdingsVal);
-      document.getElementById('port-positions-count').textContent = `${positions.length} active position${positions.length === 1 ? '' : 's'}`;
+/* ================= Init ================= */
+refreshSetupNotice();
+setAuthMode("login");
+switchTab("markets");
+showView("auth"); /* onAuthStateChanged reroutes signed-in users */
+loadFx();
+loadDirectories();
+refreshQuotes(true);
+renderAll();
 
-      const container = document.getElementById('holdings-container');
-      if (!positions.length) {
-        container.innerHTML = `<div class="p-8 text-center text-sm text-slate-400">No open positions yet. Head to Markets to place your first trade.</div>`;
-        return;
-      }
-
-      container.innerHTML = positions.map(([sym, pos]) => {
-        const s = getStock(sym);
-        const marketVal = pos.shares * s.price;
-        const costBasis = pos.shares * pos.avgCost;
-        const posPnl = marketVal - costBasis;
-        const isUp = posPnl >= 0;
-
-        return `
-          <div class="p-4 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div class="flex items-center gap-2">
-                <span class="font-mono font-bold text-white">${sym}</span>
-                <span class="text-xs text-slate-400">${pos.shares} shares @ avg ${fmtMoney(pos.avgCost)}</span>
-              </div>
-              <div class="text-xs text-slate-500 mt-0.5">Current Price: ${fmtMoney(s.price)}</div>
-            </div>
-            <div class="text-right">
-              <div class="font-mono font-bold text-white">${fmtMoney(marketVal)}</div>
-              <div class="font-mono text-xs font-semibold ${isUp ? 'text-accent' : 'text-danger'}">
-                ${isUp ? '+' : ''}${fmtMoney(posPnl)}
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function renderLeaderboard() {
-      const tbody = document.getElementById('leaderboard-body');
-      if (!tbody) return;
-
-      const { equity: myEquity } = calculateNetEquity();
-      const myKey = state.user ? sanitizeKey(state.user.email || state.user.username) : null;
-      const myName = state.user ? (state.user.username || state.user.email) : 'You';
-
-      const rows = [...liveLeaderboard];
-      const existingIdx = rows.findIndex(r => (r.id || sanitizeKey(r.name)) === myKey);
-      const myEntry = {
-        id: myKey,
-        name: myName,
-        market: state.marketFilter === 'ALL' ? 'US / TSX' : state.marketFilter,
-        equity: Number(myEquity.toFixed(2)),
-        isMe: true
-      };
-
-      if (existingIdx >= 0) rows[existingIdx] = { ...rows[existingIdx], ...myEntry };
-      else if (state.user) rows.push(myEntry);
-
-      rows.sort((a, b) => b.equity - a.equity);
-
-      if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-8 px-4 text-center text-xs text-slate-400">No players on the leaderboard yet.</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = rows.map((player, idx) => {
-        const earned = player.equity - STARTING_CREDITS;
-        const isPos = earned >= 0;
-        const isCurrentUser = player.isMe || (player.id || sanitizeKey(player.name)) === myKey;
-        const highlight = isCurrentUser ? 'bg-emerald-500/5' : '';
-
-        return `
-          <tr class="${highlight}">
-            <td class="py-3.5 px-4 font-mono font-bold text-slate-300">#${idx + 1}</td>
-            <td class="py-3.5 px-4 font-semibold text-white">${player.name}${isCurrentUser ? ' <span class="text-[11px] text-accent font-normal">(You)</span>' : ''}</td>
-            <td class="py-3.5 px-4 text-xs text-slate-400">${player.market || 'US / TSX'}</td>
-            <td class="py-3.5 px-4 text-right font-mono font-bold text-white">${fmtMoney(player.equity)}</td>
-            <td class="py-3.5 px-4 text-right font-mono font-semibold ${isPos ? 'text-accent' : 'text-danger'}">
-              ${isPos ? '+' : ''}${fmtMoney(earned)}
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    function refreshAllUI(tickChanges = {}) {
-      renderStockList(tickChanges);
-      renderStockDetail();
-      updateOrderPreview();
-      renderPortfolio();
-      renderLeaderboard();
-    }
-
-    async function liveMarketLoop() {
-      if (document.getElementById('app-screen').classList.contains('hidden')) return;
-      const tickChanges = await fetchRealMarketPrices();
-      await syncPlayerToFirebase();
-      await fetchFirebaseLeaderboard();
-      refreshAllUI(tickChanges);
-    }
-
-    setInterval(liveMarketLoop, 15000);
-  </script>
+</script>
 </body>
 </html>
