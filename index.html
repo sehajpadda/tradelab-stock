@@ -2,7 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
+<meta name="description" content="TradeLab: learn trading, order types, PnL and compound returns with $100,000 in virtual credits.">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TradeLab">
 <title>TradeLab — US &amp; TSX Paper Exchange</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
@@ -97,7 +106,9 @@
       <h1 class="text-2xl font-extrabold mb-1">Welcome to TradeLab</h1>
       <p class="muted text-sm mb-3">Paper-trade US &amp; TSX stocks with $100,000 in virtual credits. Educational only — no real money, ever.</p>
       <div class="notice mb-5"><strong>New here? Start here:</strong> 1) Explore as guest and tap a stock like Apple. 2) Tap any stat to learn what it means. 3) Try the Returns lab in Learn. 4) Create a free account to trade and join the leaderboard.</div>
-      <button type="button" id="guestBtnTop" class="btn btn-ghost w-full mb-5">Explore as guest — no account needed</button>
+      <button type="button" id="guestBtnTop" class="btn btn-ghost w-full mb-3">Explore as guest — no account needed</button>
+      <button type="button" id="installBtn" class="btn btn-ghost w-full mb-5 hidden-view">📱 Install TradeLab app</button>
+      <p id="installHint" class="muted text-xs text-center mb-5 hidden-view">On iPhone/iPad: tap Share, then “Add to Home Screen” to install TradeLab like an app.</p>
 
       <div id="setupNotice" class="notice mb-5 hidden-view"></div>
       <div id="authError" class="error-box mb-4 hidden-view" role="alert"></div>
@@ -761,6 +772,16 @@ const WATCHLIST = [
   { symbol: "XIU.TO", description: "iShares S&P/TSX 60 Index ETF", market: "TSX", currency: "CAD", type: "ETF" }
 ];
 
+const POPULAR = [
+  ["NKE","NIKE Inc"],["DIS","Walt Disney Co"],["NFLX","Netflix Inc"],["AMD","Advanced Micro Devices"],
+  ["GOOGL","Alphabet Inc (Google)"],["META","Meta Platforms (Facebook)"],["JPM","JPMorgan Chase"],
+  ["V","Visa Inc"],["WMT","Walmart Inc"],["COST","Costco Wholesale"],["HD","Home Depot"],
+  ["BAC","Bank of America"],["XOM","Exxon Mobil"],["KO","Coca-Cola Co"],["PEP","PepsiCo Inc"],
+  ["MCD","McDonald's Corp"],["SBUX","Starbucks Corp"],["INTC","Intel Corp"],["BA","Boeing Co"],
+  ["PFE","Pfizer Inc"],["UBER","Uber Technologies"],["ABNB","Airbnb Inc"],["COIN","Coinbase Global"],
+  ["PLTR","Palantir Technologies"],["F","Ford Motor Co"],["GM","General Motors"],["T","AT&T Inc"]
+].map(([symbol, description]) => ({ symbol, description, market: "US", currency: "USD", type: "Common Stock" }));
+
 const state = {
   user: null, account: null, guest: false, authMode: "login",
   directory: { US: [], TSX: [] }, directoryErrors: {}, directoryLoading: false,
@@ -1119,7 +1140,7 @@ function currentListItems() {
       if (state.marketFilter === "ALL" || item.market === state.marketFilter) add(item);
     return [...bySymbol.values()];
   }
-  for (const item of WATCHLIST) {
+  for (const item of [...WATCHLIST, ...POPULAR]) {
     if (state.marketFilter !== "ALL" && item.market !== state.marketFilter) continue;
     if (item.symbol.toUpperCase().includes(q) || item.description.toUpperCase().includes(q)) add(item);
   }
@@ -1163,21 +1184,24 @@ function quotesUSDMap() {
 }
 function neededQuoteItems() {
   const bySymbol = new Map();
-  for (const item of WATCHLIST) bySymbol.set(item.symbol, item);
+  /* Selected + visible search results first, so a searched stock like Nike
+     gets its price immediately instead of waiting behind the watchlist. */
   if (state.selected) bySymbol.set(state.selected.symbol, state.selected);
+  for (const item of currentListItems().slice(0, 10)) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
+  for (const item of WATCHLIST) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
   if (state.account) for (const k of Object.keys(state.account.holdings)) {
     const h = state.account.holdings[k];
     if (!bySymbol.has(h.symbol)) bySymbol.set(h.symbol, { symbol: h.symbol, description: h.name, market: h.market, currency: h.currency, type: "" });
   }
-  /* Also quote the visible rows (capped) so search results show prices. */
-  for (const item of currentListItems().slice(0, 10)) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
   if (state.account) for (const o of state.account.orders)
     if (!bySymbol.has(o.symbol)) bySymbol.set(o.symbol, { symbol: o.symbol, description: o.name, market: o.market, currency: o.currency, type: "" });
   return [...bySymbol.values()];
 }
 let quoteRefreshRunning = false;
+let quoteRefreshQueued = false;
 async function refreshQuotes(force) {
-  if (!FINNHUB_READY || quoteRefreshRunning) return;
+  if (!FINNHUB_READY) return;
+  if (quoteRefreshRunning) { quoteRefreshQueued = true; return; }
   if (Date.now() < state.quoteBackoffUntil) return;
   quoteRefreshRunning = true;
   try {
@@ -1225,6 +1249,7 @@ async function refreshQuotes(force) {
     maybeUpdateLeaderboard(false);
     checkPendingOrders();
     maybeEquitySnapshot();
+    if (quoteRefreshQueued) { quoteRefreshQueued = false; refreshQuotes(false); }
   }
 }
 setInterval(() => refreshQuotes(false), 30000);
@@ -2220,6 +2245,31 @@ loadFx();
 loadDirectories();
 refreshQuotes(true);
 renderAll();
+
+/* ================= PWA: installable app ================= */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch((err) => console.warn("Service worker failed", err));
+  });
+}
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  show($("installBtn"), true);
+});
+$("installBtn").addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  show($("installBtn"), false);
+});
+window.addEventListener("appinstalled", () => show($("installBtn"), false));
+/* iOS Safari has no install prompt API — show Add to Home Screen hint. */
+if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone) {
+  show($("installHint"), true);
+}
 
 </script>
 </body>
