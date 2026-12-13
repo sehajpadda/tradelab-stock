@@ -199,10 +199,6 @@
             <div id="detailUsd" class="text-sm muted"></div>
             <div id="detailOwned" class="text-sm mt-1"></div>
           </div>
-          <div class="ml-auto">
-            <svg id="sparkline" width="220" height="64" viewBox="0 0 220 64" aria-label="Session price sparkline" role="img"></svg>
-            <div id="sparklineNote" class="muted text-xs text-right">Sparkline builds from quotes seen this session.</div>
-          </div>
         </div>
         <h3 class="font-bold mt-5 mb-2">Price history <span class="muted text-sm font-normal">— how the price has moved</span></h3>
         <div class="flex flex-wrap gap-2 mb-2" role="group" aria-label="Chart range">
@@ -233,7 +229,7 @@
             <input id="qtyInput" class="input" type="number" min="1" max="100000" step="1" value="1" style="width:160px">
           </div>
           <div id="limitPriceField" class="hidden-view">
-            <label class="block text-sm font-semibold mb-1" for="limitPriceInput">Trigger price (USD/share)</label>
+            <label id="limitPriceLabel" class="block text-sm font-semibold mb-1" for="limitPriceInput">Limit price (USD/share)</label>
             <input id="limitPriceInput" class="input" type="number" min="0" step="0.01" style="width:180px" placeholder="e.g. 150.00">
           </div>
           <div class="text-sm muted pb-2">Est. total: <span id="estTotal" class="font-bold" style="color:#e8ebf1">—</span></div>
@@ -259,7 +255,7 @@
     <!-- Portfolio -->
     <section id="tab-portfolio" class="hidden-view">
       <h1 class="text-2xl font-extrabold mb-4">Portfolio</h1>
-      <div id="portfolioGuest" class="notice hidden-view">Log in with a verified account to see your portfolio and trade.</div>
+      <div id="portfolioGuest" class="notice hidden-view">Log in with a verified account to see your portfolio and trade. Example of what you'll see: $100,000 starting cash, your holdings with average cost and profit/loss, pending limit/stop orders, trade history, and a chart of your equity vs the S&amp;P 500.</div>
       <div id="portfolioBody">
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
           <div class="card p-4"><div class="muted text-xs font-semibold">CASH (USD)</div><div id="pfCash" class="text-xl font-extrabold mt-1">—</div></div>
@@ -710,7 +706,9 @@ function simulatedBidAsk(symbol, price) {
   for (const ch of String(symbol)) hash = (hash * 31 + ch.charCodeAt(0)) % 997;
   const spreadBps = 2 + (hash % 14); /* 0.02%–0.15% typical for liquid stocks */
   const half = price * spreadBps / 10000 / 2;
-  return { bid: price - half, ask: price + half, spread: half * 2, spreadBps };
+  const bid = Math.round((price - half) * 100) / 100;
+  const ask = Math.round((price + half) * 100) / 100;
+  return { bid, ask, spread: Math.round((ask - bid) * 100) / 100, spreadBps };
 }
 
 /* ---- Gamification: XP, levels, badges (derived from account) ---- */
@@ -840,7 +838,7 @@ function setBox(node, message, kind) {
 }
 const fmtUSD = (v) => Number.isFinite(v) ? v.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—";
 const fmtNative = (v, currency) => Number.isFinite(v)
-  ? v.toLocaleString(currency === "CAD" ? "en-CA" : "en-US", { style: "currency", currency }) : "—";
+  ? v.toLocaleString(currency === "CAD" ? "en-CA" : "en-US", { style: "currency", currency }) + (currency === "CAD" ? " CAD" : "") : "—";
 const fmtSignedUSD = (v) => Number.isFinite(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + fmtUSD(Math.abs(v)) : "—";
 function pnlClass(v) { return v > 0 ? "accent" : v < 0 ? "danger" : "muted"; }
 
@@ -1106,7 +1104,7 @@ async function loadFx() {
 }
 function renderFx() {
   $("fxInfo").textContent = state.fx
-    ? "Exchange rate: 1 USD = " + state.fx.rate.toFixed(4) + " CAD" + (state.fx.date ? " (" + state.fx.date + ")" : "") + " · Your account is in USD"
+    ? "Exchange rate: 1 USD = " + state.fx.rate.toFixed(4) + " CAD" + (state.fx.date ? " (" + state.fx.date + ")" : "") + " · Accounts are in USD"
     : (state.fxError || "FX rate loading…");
 }
 
@@ -1118,9 +1116,10 @@ function loadDirectories() {
   renderDirectoryStatus();
 }
 function renderDirectoryStatus() {
-  $("directoryStatus").textContent =
-    "Search US and TSX (Toronto) stocks by ticker or company name — try “Nike” or “AAPL”. Showing popular stocks until you search. " +
-    "Toronto (TSX) prices are delayed and shown in Canadian dollars.";
+  $("directoryStatus").textContent = state.query.trim()
+    ? "Results for “" + state.query.trim() + "” — Toronto (TSX) prices are delayed and shown in Canadian dollars."
+    : "Search US and TSX (Toronto) stocks by ticker or company name — try “Nike” or “AAPL”. Showing popular stocks until you search. " +
+      "Toronto (TSX) prices are delayed and shown in Canadian dollars.";
   show($("directoryError"), false);
 }
 let searchTimer = null;
@@ -1220,7 +1219,7 @@ function neededQuoteItems() {
   /* Selected + visible search results first, so a searched stock like Nike
      gets its price immediately instead of waiting behind the watchlist. */
   if (state.selected) bySymbol.set(state.selected.symbol, state.selected);
-  for (const item of currentListItems().slice(0, 25)) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
+  for (const item of currentListItems().slice(0, 100)) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
   for (const item of WATCHLIST) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
   if (state.account) for (const k of Object.keys(state.account.holdings)) {
     const h = state.account.holdings[k];
@@ -1240,6 +1239,14 @@ let quoteRefreshQueued = false;
    US stock is upgraded with a direct Finnhub quote when available. */
 async function scannerBatch(market, tickers) {
   if (!tickers.length) return new Map();
+  if (tickers.length > 120) {
+    const merged = new Map();
+    for (let i = 0; i < tickers.length; i += 120) {
+      const part = await scannerBatch(market, tickers.slice(i, i + 120));
+      for (const [k, v] of part) merged.set(k, v);
+    }
+    return merged;
+  }
   const res = await fetch("https://scanner.tradingview.com/" + market + "/scan", {
     method: "POST",
     headers: { "Content-Type": "text/plain" },
@@ -1346,6 +1353,7 @@ $("searchInput").addEventListener("input", (e) => {
   state.renderLimit = 100;
   state.searchResults = [];
   state.searching = state.query.trim().length >= 2;
+  renderDirectoryStatus();
   if (state.query.trim()) { state.selected = null; show($("detailPanel"), false); }
   renderStockList();
   refreshQuotes(false);
@@ -1355,6 +1363,7 @@ $("searchInput").addEventListener("input", (e) => {
 $("loadMoreBtn").addEventListener("click", () => {
   state.renderLimit += 100;
   renderStockList();
+  refreshQuotes(false);
 });
 
 function renderStockList() {
@@ -1408,6 +1417,7 @@ function selectStock(item) {
   setBox($("tradeMsg"), "");
   show($("statExplain"), false);
   $("limitPriceInput").value = "";
+  $("qtyInput").value = "1";
   renderStockList();
   renderDetail();
   loadDetailInfo(item);
@@ -1509,32 +1519,8 @@ function renderDetail() {
   $("detailOwned").textContent = holding
     ? "You own " + holding.shares.toLocaleString() + " shares · avg cost " + fmtUSD(holding.avgCostUSD)
     : (state.account ? "You don't own this yet." : "Log in with a verified account to trade.");
-  renderSparkline(item);
   renderDetailStats();
   updateOrderPreview();
-}
-
-function renderSparkline(item) {
-  const svg = $("sparkline");
-  const hist = state.quoteHistory.get(item.symbol) || [];
-  svg.replaceChildren();
-  if (hist.length < 2) {
-    $("sparklineNote").textContent = "Sparkline builds from quotes seen this session.";
-    return;
-  }
-  $("sparklineNote").textContent = "Session quotes (" + hist.length + " points)";
-  const min = Math.min(...hist), max = Math.max(...hist), span = max - min || 1;
-  const points = hist.map((v, i) => {
-    const x = (i / (hist.length - 1)) * 214 + 3;
-    const y = 58 - ((v - min) / span) * 52;
-    return x.toFixed(1) + "," + y.toFixed(1);
-  }).join(" ");
-  const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-  line.setAttribute("points", points);
-  line.setAttribute("fill", "none");
-  line.setAttribute("stroke", hist[hist.length - 1] >= hist[0] ? "#00c805" : "#ff5000");
-  line.setAttribute("stroke-width", "2");
-  svg.appendChild(line);
 }
 
 function updateEstimate() {
@@ -1567,6 +1553,7 @@ const STAT_EXPLAIN = {
   "52-week high": "The highest price in the last year. Near the high can mean momentum — or expensive.",
   "52-week low": "The lowest price in the last year.",
   "Market cap": "Market capitalization = share price × shares outstanding. It's the market's price tag for the whole company: large-cap = big and usually steadier, small-cap = smaller and jumpier.",
+  "Volume": "How many shares traded in the latest session. High volume = liquid and easy to trade; low volume can mean jumpy prices and wide spreads.",
   "Avg volume (10d)": "Volume is how many shares change hands. High average volume = liquid: easy to buy/sell without moving the price. Low volume can mean wide spreads and jumpy prices.",
   "P/E ratio": "Price-to-earnings: how many dollars investors pay for $1 of yearly profit. The whole US market averages roughly 20–25. Much higher (like 40+) means investors expect big growth — or it's overpriced. Much lower can mean cheap — or trouble. Always compare with similar companies.",
   "Beta": "Beta measures jumpiness vs the whole market. Beta 1 moves with the market, 2 is twice as jumpy, 0.5 is calmer. Higher beta = higher risk and potential reward.",
@@ -1647,6 +1634,7 @@ function renderDetailStats() {
     addStat("Day high", q.high ? fmtNative(q.high, item.currency) : null);
     addStat("Day low", q.low ? fmtNative(q.low, item.currency) : null);
     addStat("Previous close", q.prevClose ? fmtNative(q.prevClose, item.currency) : null);
+    addStat("Volume", Number.isFinite(q.volume) ? fmtBig(q.volume) + " shares" : null);
   }
   const info = state.detailInfo.get(item.symbol);
   if (info && !info.loading) {
@@ -1707,6 +1695,7 @@ document.querySelectorAll(".order-type-chip").forEach((chip) => chip.addEventLis
 }));
 function updateOrderPreview() {
   $("orderTypeHelp").textContent = ORDER_TYPE_HELP[state.orderType];
+  $("limitPriceLabel").textContent = state.orderType === "stop" ? "Stop trigger price (USD/share)" : "Limit price (USD/share)";
   const item = state.selected;
   const qty = Number($("qtyInput").value);
   const preview = $("orderPreview");
@@ -1716,7 +1705,7 @@ function updateOrderPreview() {
   if (state.orderType === "market") {
     preview.textContent = priceUSD
       ? "Preview: market order for " + qty.toLocaleString() + " × " + item.symbol + " at about " + fmtUSD(priceUSD) +
-        "/share ≈ " + fmtUSD(priceUSD * qty) + " total. Fills immediately at the current price."
+        "/share ≈ " + fmtUSD(priceUSD * qty) + " total. " + (marketOpenET() ? "Fills immediately at the current price." : "Market is closed right now — this uses the last close price; in real markets your order would wait for the open.")
       : "Preview: no valid quote right now, so a market order can't be placed.";
   } else {
     const trigger = Number($("limitPriceInput").value);
@@ -2054,7 +2043,23 @@ function renderLeaderboard() {
   show($("leaderboardGuest"), !loggedIn);
   const list = $("leaderboardList");
   list.replaceChildren();
-  if (!loggedIn) return;
+  if (!loggedIn) {
+    list.appendChild(el("div", "p-4 muted text-sm", "Example standings — create a free account to join for real:"));
+    [["marketfox", 104250, 4250], ["dividend_dana", 101880, 1880], ["tsx_tiger", 99840, -160]].forEach(([name, eq, pnl], i) => {
+      const div = el("div", "stock-row");
+      div.style.cursor = "default";
+      div.appendChild(el("span", "font-extrabold muted", "#" + (i + 1)));
+      const n = el("div", "flex-1 min-w-0");
+      n.appendChild(el("span", "font-bold", name));
+      div.appendChild(n);
+      const right = el("div", "text-right");
+      right.appendChild(el("div", "font-bold", fmtUSD(eq)));
+      right.appendChild(el("div", "text-sm " + pnlClass(pnl), fmtSignedUSD(pnl)));
+      div.appendChild(right);
+      list.appendChild(div);
+    });
+    return;
+  }
   if (!state.leaderboardRows.length) {
     list.appendChild(el("div", "p-4 muted text-sm", "No standings yet — make a trade and you'll appear here."));
     return;
@@ -2299,7 +2304,9 @@ function renderLearn() {
       b.type = "button";
       b.addEventListener("click", async () => {
         const isRight = i === answer;
-        feedback.textContent = (isRight ? "Correct! +20 XP. " : "Not quite. ") + explain;
+        feedback.textContent = (isRight
+          ? (state.account ? "Correct! +20 XP. " : "Correct! (Create a free account to earn and keep XP.) ")
+          : "Not quite. ") + explain;
         feedback.className = "text-sm mt-2 " + (isRight ? "accent" : "danger");
         show(feedback, true);
         if (isRight && state.account && !state.account.stats.quizCorrect.includes(id)) {
