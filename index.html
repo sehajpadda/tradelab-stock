@@ -512,14 +512,16 @@ document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click
 }));
 function updateHeader() {
   const verified = state.user && state.user.emailVerified;
-  $("headerUser").textContent = verified && state.account ? state.account.username : (state.guest ? "Guest" : "");
+  $("headerUser").textContent = verified && state.account ? state.account.username
+    : state.user ? ((state.user.displayName || state.user.email || "") + " (unverified)")
+    : (state.guest ? "Guest" : "");
   $("headerAuthBtn").textContent = state.user ? "Log out" : "Log in";
   const eq = state.account ? computeEquity(state.account, quotesUSDMap()) : null;
   $("headerEquity").textContent = eq ? fmtUSD(eq.equityUSD) : "—";
 }
 $("headerAuthBtn").addEventListener("click", async () => {
   if (state.user && auth) { await signOut(auth); }
-  else { state.guest = false; showView("auth"); }
+  else { state.guest = false; setAuthMode("login"); showView("auth"); }
 });
 function enterGuest() {
   state.guest = true;
@@ -698,6 +700,8 @@ if (auth) {
   onAuthStateChanged(auth, async (user) => {
     state.user = user;
     if (!user) {
+      $("passwordInput").value = "";
+      setAuthMode("login");
       if (state.unsubAccount) { state.unsubAccount(); state.unsubAccount = null; }
       if (state.unsubLeaderboard) { state.unsubLeaderboard(); state.unsubLeaderboard = null; }
       state.account = null;
@@ -725,7 +729,7 @@ async function loadFx() {
     }
   } catch (e) { /* cache is best-effort */ }
   try {
-    const res = await fetch("https://api.frankfurter.app/latest?from=USD&to=CAD");
+    const res = await fetch("https://api.frankfurter.dev/v1/latest?from=USD&to=CAD");
     if (!res.ok) throw new Error("FX request failed (" + res.status + ")");
     const data = await res.json();
     const rate = data && data.rates ? data.rates.CAD : null;
@@ -786,11 +790,18 @@ async function loadDirectories() {
   if (state.directoryLoading) return;
   state.directoryLoading = true;
   renderDirectoryStatus();
-  const [us, tsx] = await Promise.allSettled([fetchDirectory("US"), fetchDirectory("TO")]);
-  if (us.status === "fulfilled") { state.directory.US = us.value; delete state.directoryErrors.US; }
-  else state.directoryErrors.US = us.reason.message;
-  if (tsx.status === "fulfilled") { state.directory.TSX = tsx.value; delete state.directoryErrors.TSX; }
-  else state.directoryErrors.TSX = tsx.reason.message;
+  const publish = (market, result) => {
+    if (result.status === "fulfilled") { state.directory[market] = result.value; delete state.directoryErrors[market]; }
+    else if (market === "TSX" && /\(401\)|\(403\)/.test(result.reason.message))
+      state.directoryErrors.TSX = "The full TSX directory isn't included in the current Finnhub plan, so TSX prices are unavailable. TSX search still works by ticker or company name.";
+    else state.directoryErrors[market] = result.reason.message;
+    renderDirectoryStatus();
+    renderStockList();
+  };
+  await Promise.allSettled([
+    fetchDirectory("US").then((v) => publish("US", { status: "fulfilled", value: v }), (e) => publish("US", { status: "rejected", reason: e })),
+    fetchDirectory("TO").then((v) => publish("TSX", { status: "fulfilled", value: v }), (e) => publish("TSX", { status: "rejected", reason: e }))
+  ]);
   state.directoryLoading = false;
   renderDirectoryStatus();
   renderStockList();
@@ -814,13 +825,36 @@ function renderDirectoryStatus() {
   }
   show(box, errors.length > 0);
 }
+let tsxSearchTimer = null;
+async function tsxSearchFallback(query) {
+  if (!FINNHUB_READY || state.directory.TSX.length || query.trim().length < 2) return;
+  try {
+    const url = "https://finnhub.io/api/v1/search?q=" + encodeURIComponent(query.trim()) +
+      "&exchange=TO&token=" + encodeURIComponent(FINNHUB_API_KEY);
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const data = await res.json();
+    const results = (data && Array.isArray(data.result) ? data.result : [])
+      .filter((r) => r && typeof r.symbol === "string" && r.symbol.endsWith(".TO"))
+      .map((r) => ({ symbol: r.symbol.toUpperCase(), description: r.description || r.symbol,
+                     currency: "CAD", type: r.type || "", market: "TSX" }));
+    if (state.query.trim().toUpperCase() === query.trim().toUpperCase()) {
+      state.tsxSearchResults = results;
+      renderStockList();
+      refreshQuotes(false);
+    }
+  } catch (e) { /* search fallback is best-effort */ }
+}
 function currentListItems() {
   const q = state.query.trim().toUpperCase();
   let pool;
   if (!q && state.marketFilter === "ALL") pool = WATCHLIST;
   else if (state.marketFilter === "US") pool = state.directory.US.length ? state.directory.US : WATCHLIST.filter((s) => s.market === "US");
-  else if (state.marketFilter === "TSX") pool = state.directory.TSX.length ? state.directory.TSX : WATCHLIST.filter((s) => s.market === "TSX");
-  else pool = [...state.directory.US, ...state.directory.TSX].length ? [...state.directory.US, ...state.directory.TSX] : WATCHLIST;
+  else if (state.marketFilter === "TSX") pool = state.directory.TSX.length ? state.directory.TSX
+    : [...WATCHLIST.filter((s) => s.market === "TSX"), ...(state.tsxSearchResults || [])];
+  else pool = [...state.directory.US, ...state.directory.TSX].length
+    ? [...state.directory.US, ...state.directory.TSX, ...(state.tsxSearchResults || [])]
+    : [...WATCHLIST, ...(state.tsxSearchResults || [])];
   if (!q) return pool;
   const exact = [], prefix = [], rest = [];
   for (const item of pool) {
@@ -839,6 +873,10 @@ function quoteStatus(item) {
   if (!q || !Number.isFinite(q.price) || q.price <= 0) return { label: "UNAVAILABLE", cls: "badge badge-down", quote: null, fresh: false };
   const ageMs = Date.now() - q.fetchedAt;
   if (ageMs > 90000) return { label: "STALE", cls: "badge badge-warn", quote: q, fresh: false };
+  /* A quote whose last trade is old (e.g. weekend / after hours) is the last
+     close, not live — label it honestly. Paper trades may still use it. */
+  if (q.quoteTime && Date.now() - q.quoteTime > 30 * 60 * 1000)
+    return { label: "LAST CLOSE", cls: "badge badge-warn", quote: q, fresh: true };
   if (item.market === "TSX") return { label: "DELAYED / UNVERIFIED", cls: "badge badge-warn", quote: q, fresh: true };
   return { label: "LIVE", cls: "badge badge-live", quote: q, fresh: true };
 }
@@ -894,6 +932,7 @@ async function refreshQuotes(force) {
             price: data.c,
             change: Number.isFinite(data.d) ? data.d : null,
             changePct: Number.isFinite(data.dp) ? data.dp : null,
+            quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
             fetchedAt: Date.now()
           });
           const hist = state.quoteHistory.get(item.symbol) || [];
@@ -927,8 +966,11 @@ document.querySelectorAll(".market-chip").forEach((chip) => chip.addEventListene
 $("searchInput").addEventListener("input", (e) => {
   state.query = e.target.value;
   state.renderLimit = 100;
+  state.tsxSearchResults = [];
   renderStockList();
   refreshQuotes(false);
+  clearTimeout(tsxSearchTimer);
+  tsxSearchTimer = setTimeout(() => tsxSearchFallback(state.query), 400);
 });
 $("loadMoreBtn").addEventListener("click", () => {
   state.renderLimit += 100;
@@ -1019,6 +1061,11 @@ function renderDetail() {
     $("detailUsd").textContent = "";
   }
   const holding = state.account ? state.account.holdings[encodeSymbolKey(item.symbol)] : null;
+  const canTrade = Boolean(state.user && state.user.emailVerified && state.account);
+  $("buyBtn").disabled = !canTrade;
+  $("sellBtn").disabled = !canTrade;
+  $("buyBtn").classList.toggle("opacity-50", !canTrade);
+  $("sellBtn").classList.toggle("opacity-50", !canTrade);
   $("detailOwned").textContent = holding
     ? "You own " + holding.shares.toLocaleString() + " shares · avg cost " + fmtUSD(holding.avgCostUSD)
     : (state.account ? "You don't own this yet." : "Log in with a verified account to trade.");
@@ -1110,8 +1157,7 @@ async function executeTrade(side) {
     console.error(err);
     setBox(msg, "Trade failed to save: " + (err && err.message ? err.message : "unknown error"), "error");
   } finally {
-    $("buyBtn").disabled = false; $("sellBtn").disabled = false;
-    renderAll();
+    renderAll(); /* renderDetail re-enables Buy/Sell if trading is allowed */
   }
 }
 $("buyBtn").addEventListener("click", () => executeTrade("buy"));
