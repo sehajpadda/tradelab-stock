@@ -4,18 +4,20 @@ TradeLab is a static paper-trading site (GitHub Pages, repo `sehajpadda/tradelab
 custom domain `tradelab-stock.duckdns.org`). It uses Firebase Authentication +
 Realtime Database and the Finnhub API from the browser. There is no custom backend.
 
-**Status (2026-12-13):** the TradeLab Web app is registered and its public web
-config is already in `index.html`; the database rules in this repo have been
-published. **Do not merge to `main` until steps 1–2 below are done** in the
-Firebase Console (Authentication must be initialized there once — the API path
-requires a billing plan, the console path works on the free Spark plan).
+**Status (2026-12-13): setup complete.** The TradeLab Web app is registered and
+its public web config is in `index.html`; database rules are published;
+Authentication is initialized with Email/Password enabled and authorized domains
+`tradelab-stock.duckdns.org` + `sehajpadda.github.io` added (verified via the
+Identity Toolkit config API; a test sign-in with fake credentials correctly
+returned INVALID_LOGIN_CREDENTIALS). Remaining before/after merge: run the manual
+test checklist in section 9 with a real account.
 
 Firebase project: `tradelab-88611`
 Realtime Database: `https://tradelab-88611-default-rtdb.firebaseio.com`
 
 ---
 
-## 1. Enable Email/Password sign-in
+## 1. Enable Email/Password sign-in — DONE
 
 1. Open the [Firebase Console](https://console.firebase.google.com/) and select project **tradelab-88611**.
 2. Go to **Build → Authentication → Sign-in method**.
@@ -26,7 +28,7 @@ Registration sends a real Firebase email-verification link. Unverified users are
 blocked from the app until they click it. There is no six-digit code — a static site
 cannot securely email its own codes.
 
-## 2. Add authorized domains
+## 2. Add authorized domains — DONE
 
 In **Authentication → Settings → Authorized domains**, make sure these are listed
 (add any that are missing):
@@ -122,7 +124,7 @@ Cloud Function) — out of scope for the static site.
 2. Replace `index.html` with the new build; add `database.rules.json` and this `SETUP.md` if desired.
 3. **Keep the existing `CNAME` file untouched** (custom domain `tradelab-stock.duckdns.org`).
 4. Firebase config and Finnhub key are already in place (steps 3 and 5).
-5. Database rules are published (step 4); finish Console steps 1–2 (Authentication initialization, Email/Password, authorized domains).
+5. Database rules are published (step 4) and Console steps 1–2 are done.
 6. Open a pull request, review, run the test checklist below on the branch/preview, then merge.
 
 ## 9. Manual test checklist
