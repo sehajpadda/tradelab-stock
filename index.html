@@ -751,120 +751,68 @@ function renderFx() {
 }
 
 /* ================= Stock directory (Finnhub) ================= */
-async function fetchDirectory(exchange) {
-  const market = exchange === "TO" ? "TSX" : "US";
-  const cacheKey = "tradelab_dir_" + exchange + "_v1";
-  try {
-    const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
-    if (cached && Date.now() - cached.fetchedAt < 24 * 3600 * 1000 && Array.isArray(cached.items) && cached.items.length) {
-      return cached.items;
-    }
-  } catch (e) { /* cache is best-effort */ }
-  if (!FINNHUB_READY) throw new Error("Finnhub API key is not set yet (see SETUP.md).");
-  const url = "https://finnhub.io/api/v1/stock/symbol?exchange=" + exchange + "&token=" + encodeURIComponent(FINNHUB_API_KEY);
-  const res = await fetch(url);
-  if (res.status === 429) throw new Error(market + " directory: Finnhub rate limit hit (429). Wait a minute and retry.");
-  if (!res.ok) throw new Error(market + " directory request failed (" + res.status + ").");
-  const data = await res.json();
-  if (!Array.isArray(data)) throw new Error(market + " directory returned unexpected data.");
-  const seen = new Set();
-  const items = [];
-  for (const item of data) {
-    if (!item || typeof item.symbol !== "string" || !item.symbol) continue;
-    const symbol = item.symbol.toUpperCase();
-    if (seen.has(symbol)) continue;
-    seen.add(symbol);
-    items.push({
-      symbol,
-      description: typeof item.description === "string" && item.description ? item.description : symbol,
-      currency: typeof item.currency === "string" && item.currency ? item.currency : (market === "TSX" ? "CAD" : "USD"),
-      type: typeof item.type === "string" ? item.type : "",
-      market
-    });
-  }
-  items.sort((a, b) => a.symbol.localeCompare(b.symbol));
-  try { localStorage.setItem(cacheKey, JSON.stringify({ fetchedAt: Date.now(), items })); } catch (e) { /* quota: ignore */ }
-  return items;
-}
-async function loadDirectories() {
-  if (state.directoryLoading) return;
-  state.directoryLoading = true;
+function loadDirectories() {
+  /* Finnhub's full-directory endpoint (/stock/symbol) sends no CORS header, so
+     a browser can never load it directly. Symbol search therefore uses
+     Finnhub's /search endpoint for both US and TSX (see symbolSearch). */
   renderDirectoryStatus();
-  const publish = (market, result) => {
-    if (result.status === "fulfilled") { state.directory[market] = result.value; delete state.directoryErrors[market]; }
-    else if (market === "TSX" && /\(401\)|\(403\)/.test(result.reason.message))
-      state.directoryErrors.TSX = "The full TSX directory isn't included in the current Finnhub plan, so TSX prices are unavailable. TSX search still works by ticker or company name.";
-    else state.directoryErrors[market] = result.reason.message;
-    renderDirectoryStatus();
-    renderStockList();
-  };
-  await Promise.allSettled([
-    fetchDirectory("US").then((v) => publish("US", { status: "fulfilled", value: v }), (e) => publish("US", { status: "rejected", reason: e })),
-    fetchDirectory("TO").then((v) => publish("TSX", { status: "fulfilled", value: v }), (e) => publish("TSX", { status: "rejected", reason: e }))
-  ]);
-  state.directoryLoading = false;
-  renderDirectoryStatus();
-  renderStockList();
 }
 function renderDirectoryStatus() {
-  const us = state.directory.US.length, tsx = state.directory.TSX.length;
-  $("directoryStatus").textContent = state.directoryLoading
-    ? "Loading full US + TSX symbol directories from Finnhub…"
-    : (us || tsx)
-      ? "Directory loaded: " + us.toLocaleString() + " US symbols · " + tsx.toLocaleString() + " TSX symbols (cached 24h). Showing the watchlist until you search or pick a market."
-      : "Stock directory not loaded yet — watchlist shown below.";
-  const errors = Object.values(state.directoryErrors);
-  const box = $("directoryError");
-  box.replaceChildren();
-  if (errors.length) {
-    box.appendChild(el("div", null, errors.join(" ")));
-    const retry = el("button", "btn btn-ghost btn-sm mt-2", "Retry directory load");
-    retry.type = "button";
-    retry.addEventListener("click", loadDirectories);
-    box.appendChild(retry);
-  }
-  show(box, errors.length > 0);
+  $("directoryStatus").textContent =
+    "Search US and TSX stocks by ticker or company name. Showing the watchlist until you search. " +
+    "Note: TSX prices aren't included in the current Finnhub plan, so TSX quotes show UNAVAILABLE.";
+  show($("directoryError"), false);
 }
-let tsxSearchTimer = null;
-async function tsxSearchFallback(query) {
-  if (!FINNHUB_READY || state.directory.TSX.length || query.trim().length < 2) return;
+let searchTimer = null;
+async function symbolSearch(query) {
+  if (!FINNHUB_READY || query.trim().length < 2) return;
+  const exchanges = state.marketFilter === "US" ? ["US"]
+    : state.marketFilter === "TSX" ? ["TO"] : ["US", "TO"];
   try {
-    const url = "https://finnhub.io/api/v1/search?q=" + encodeURIComponent(query.trim()) +
-      "&exchange=TO&token=" + encodeURIComponent(FINNHUB_API_KEY);
-    const res = await fetch(url);
-    if (!res.ok) return;
-    const data = await res.json();
-    const results = (data && Array.isArray(data.result) ? data.result : [])
-      .filter((r) => r && typeof r.symbol === "string" && r.symbol.endsWith(".TO"))
-      .map((r) => ({ symbol: r.symbol.toUpperCase(), description: r.description || r.symbol,
-                     currency: "CAD", type: r.type || "", market: "TSX" }));
+    const batches = await Promise.all(exchanges.map(async (exchange) => {
+      const url = "https://finnhub.io/api/v1/search?q=" + encodeURIComponent(query.trim()) +
+        "&exchange=" + exchange + "&token=" + encodeURIComponent(FINNHUB_API_KEY);
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data && Array.isArray(data.result) ? data.result : [])
+        .filter((r) => r && typeof r.symbol === "string" && r.symbol)
+        .map((r) => {
+          const symbol = r.symbol.toUpperCase();
+          const isTsx = symbol.endsWith(".TO");
+          return { symbol, description: r.description || symbol,
+                   currency: isTsx ? "CAD" : "USD", type: r.type || "",
+                   market: isTsx ? "TSX" : "US" };
+        });
+    }));
     if (state.query.trim().toUpperCase() === query.trim().toUpperCase()) {
-      state.tsxSearchResults = results;
+      state.searchResults = batches.flat();
       renderStockList();
       refreshQuotes(false);
     }
-  } catch (e) { /* search fallback is best-effort */ }
+  } catch (e) { /* symbol search is best-effort; watchlist matches still show */ }
 }
 function currentListItems() {
   const q = state.query.trim().toUpperCase();
-  let pool;
-  if (!q && state.marketFilter === "ALL") pool = WATCHLIST;
-  else if (state.marketFilter === "US") pool = state.directory.US.length ? state.directory.US : WATCHLIST.filter((s) => s.market === "US");
-  else if (state.marketFilter === "TSX") pool = state.directory.TSX.length ? state.directory.TSX
-    : [...WATCHLIST.filter((s) => s.market === "TSX"), ...(state.tsxSearchResults || [])];
-  else pool = [...state.directory.US, ...state.directory.TSX].length
-    ? [...state.directory.US, ...state.directory.TSX, ...(state.tsxSearchResults || [])]
-    : [...WATCHLIST, ...(state.tsxSearchResults || [])];
-  if (!q) return pool;
-  const exact = [], prefix = [], rest = [];
-  for (const item of pool) {
-    const sym = item.symbol.toUpperCase();
-    const name = item.description.toUpperCase();
-    if (sym === q) exact.push(item);
-    else if (sym.startsWith(q)) prefix.push(item);
-    else if (sym.includes(q) || name.includes(q)) rest.push(item);
+  const bySymbol = new Map();
+  const add = (item) => { if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item); };
+  if (!q) {
+    for (const item of WATCHLIST)
+      if (state.marketFilter === "ALL" || item.market === state.marketFilter) add(item);
+    return [...bySymbol.values()];
   }
-  return [...exact, ...prefix, ...rest];
+  for (const item of WATCHLIST) {
+    if (state.marketFilter !== "ALL" && item.market !== state.marketFilter) continue;
+    if (item.symbol.toUpperCase().includes(q) || item.description.toUpperCase().includes(q)) add(item);
+  }
+  for (const item of state.searchResults || []) {
+    if (state.marketFilter !== "ALL" && item.market !== state.marketFilter) continue;
+    add(item);
+  }
+  const items = [...bySymbol.values()];
+  const rank = (item) => item.symbol.toUpperCase() === q ? 0
+    : item.symbol.toUpperCase().startsWith(q) ? 1 : 2;
+  return items.sort((a, b) => rank(a) - rank(b));
 }
 
 /* ================= Quotes ================= */
@@ -966,11 +914,11 @@ document.querySelectorAll(".market-chip").forEach((chip) => chip.addEventListene
 $("searchInput").addEventListener("input", (e) => {
   state.query = e.target.value;
   state.renderLimit = 100;
-  state.tsxSearchResults = [];
+  state.searchResults = [];
   renderStockList();
   refreshQuotes(false);
-  clearTimeout(tsxSearchTimer);
-  tsxSearchTimer = setTimeout(() => tsxSearchFallback(state.query), 400);
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => symbolSearch(state.query), 400);
 });
 $("loadMoreBtn").addEventListener("click", () => {
   state.renderLimit += 100;
