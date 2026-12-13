@@ -50,6 +50,16 @@
     body { padding-bottom:76px; }
   }
   .hidden-view { display:none !important; }
+  .stat-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:.6rem; }
+  .stat { background:#0e1220; border:1px solid var(--border); border-radius:10px; padding:.6rem .8rem; cursor:pointer; text-align:left; color:#e8ebf1; width:100%; }
+  .stat:hover { border-color:var(--accent); }
+  .stat .k { color:var(--muted); font-size:.7rem; font-weight:700; letter-spacing:.05em; }
+  .stat .v { font-weight:800; margin-top:.15rem; }
+  .badge-earned { color:#04150a; background:var(--accent); border-color:var(--accent); }
+  .lesson-body { color:#c9d1e3; font-size:.92rem; line-height:1.55; }
+  .quiz-opt { display:block; width:100%; text-align:left; margin:.35rem 0; }
+  .bar-wrap { background:#0e1220; border-radius:999px; height:10px; overflow:hidden; }
+  .bar-fill { background:var(--accent); height:100%; border-radius:999px; }
 </style>
 </head>
 <body>
@@ -65,6 +75,8 @@
       <button type="button" class="nav-btn" data-tab="markets">Markets</button>
       <button type="button" class="nav-btn" data-tab="portfolio">Portfolio</button>
       <button type="button" class="nav-btn" data-tab="leaderboard">Leaderboard</button>
+      <button type="button" class="nav-btn" data-tab="social">Class &amp; Activity</button>
+      <button type="button" class="nav-btn" data-tab="learn">Learn</button>
     </nav>
     <div class="ml-auto flex items-center gap-3">
       <div class="text-right hidden sm:block">
@@ -178,10 +190,27 @@
             <div id="sparklineNote" class="muted text-xs text-right">Sparkline builds from quotes seen this session.</div>
           </div>
         </div>
-        <div class="flex flex-wrap items-end gap-3 mt-5">
+        <div id="bidAsk" class="flex flex-wrap gap-2 mt-4"></div>
+        <h3 class="font-bold mt-5 mb-2">Stock info <span class="muted text-sm font-normal">— tap any stat to learn what it means</span></h3>
+        <div id="statGrid" class="stat-grid"></div>
+        <div id="statExplain" class="notice mt-3 hidden-view"></div>
+        <div id="newsBox" class="mt-4"></div>
+
+        <h3 class="font-bold mt-6 mb-2">Place an order</h3>
+        <div class="flex flex-wrap gap-2 mb-3" role="group" aria-label="Order type">
+          <button type="button" class="chip order-type-chip active" data-order-type="market">Market order</button>
+          <button type="button" class="chip order-type-chip" data-order-type="limit">Limit order</button>
+          <button type="button" class="chip order-type-chip" data-order-type="stop">Stop order</button>
+        </div>
+        <p id="orderTypeHelp" class="muted text-sm mb-3"></p>
+        <div class="flex flex-wrap items-end gap-3">
           <div>
             <label class="block text-sm font-semibold mb-1" for="qtyInput">Shares (1–100,000)</label>
             <input id="qtyInput" class="input" type="number" min="1" max="100000" step="1" value="1" style="width:160px">
+          </div>
+          <div id="limitPriceField" class="hidden-view">
+            <label class="block text-sm font-semibold mb-1" for="limitPriceInput">Trigger price (USD/share)</label>
+            <input id="limitPriceInput" class="input" type="number" min="0" step="0.01" style="width:180px" placeholder="e.g. 150.00">
           </div>
           <div class="text-sm muted pb-2">Est. total: <span id="estTotal" class="font-bold" style="color:#e8ebf1">—</span></div>
           <div class="ml-auto flex gap-2">
@@ -189,6 +218,7 @@
             <button type="button" id="sellBtn" class="btn btn-danger">Sell</button>
           </div>
         </div>
+        <p id="orderPreview" class="muted text-sm mt-3"></p>
         <div id="tradeMsg" class="mt-4 hidden-view" role="status"></div>
       </div>
 
@@ -214,10 +244,24 @@
           <div class="card p-4"><div class="muted text-xs font-semibold">P&amp;L (USD)</div><div id="pfPnl" class="text-xl font-extrabold mt-1">—</div><div id="pfPnlDetail" class="muted text-xs mt-1"></div></div>
         </div>
         <div id="pfWarning" class="notice mb-4 hidden-view"></div>
+        <div class="card p-4 mb-4">
+          <div class="flex flex-wrap items-baseline gap-3">
+            <h2 class="font-bold">Your return</h2>
+            <span id="pfReturn" class="text-xl font-extrabold">—</span>
+            <span id="pfBenchmark" class="muted text-sm"></span>
+          </div>
+          <svg id="equityChart" width="100%" height="90" viewBox="0 0 600 90" preserveAspectRatio="none" aria-label="Equity history chart" role="img" class="mt-2"></svg>
+          <p id="equityChartNote" class="muted text-xs">Equity history builds as you use TradeLab (snapshots are saved to your account).</p>
+          <p class="muted text-xs mt-1">Return % = (equity − $100,000) ÷ $100,000. Unrealized PnL is paper profit on positions you still hold; realized PnL is locked in when you sell.</p>
+        </div>
+        <h2 class="font-bold mb-2">Pending orders</h2>
+        <div class="card mb-6"><div id="pendingOrders"></div>
+          <div id="pendingEmpty" class="p-4 muted text-sm hidden-view">No pending limit/stop orders. Place one from a stock's order ticket — it fills automatically when the price reaches your trigger while you're signed in.</div>
+        </div>
         <h2 class="font-bold mb-2">Positions <span id="pfPositionsCount" class="muted text-sm font-normal"></span></h2>
         <div class="card table-wrap mb-6">
           <table class="pos" aria-label="Positions">
-            <thead><tr><th>Symbol</th><th>Shares</th><th>Avg cost (USD)</th><th>Current (USD)</th><th>Market value</th><th>Unrealized P&amp;L</th></tr></thead>
+            <thead><tr><th>Symbol</th><th>Shares</th><th>Avg cost (USD)</th><th>Current (USD)</th><th>Market value</th><th>Unrealized P&amp;L</th><th>Return</th></tr></thead>
             <tbody id="positionsBody"></tbody>
           </table>
           <div id="positionsEmpty" class="p-4 muted text-sm hidden-view">No open positions yet. Head to Markets to make your first paper trade.</div>
@@ -240,6 +284,74 @@
       <div id="leaderboardGuest" class="notice hidden-view mb-4">Log in with a verified account to view the leaderboard.</div>
       <div class="card"><div id="leaderboardList"></div></div>
     </section>
+
+    <!-- Class & Activity (gamification) -->
+    <section id="tab-social" class="hidden-view">
+      <h1 class="text-2xl font-extrabold mb-1">Class &amp; Activity</h1>
+      <p class="muted text-sm mb-4">See what other students are doing, earn XP and badges, and compete with your class.</p>
+      <div id="socialGuest" class="notice hidden-view mb-4">Log in with a verified account to join the class activity.</div>
+      <div id="socialBody">
+        <div class="grid md:grid-cols-2 gap-4 mb-4">
+          <div class="card p-4">
+            <h2 class="font-bold mb-1">Your progress</h2>
+            <div class="flex items-baseline gap-3"><span id="xpLevel" class="text-xl font-extrabold">Level 1</span><span id="xpPoints" class="muted text-sm">0 XP</span></div>
+            <div class="bar-wrap mt-2"><div id="xpBar" class="bar-fill" style="width:0%"></div></div>
+            <div id="badgeList" class="flex flex-wrap gap-2 mt-3"></div>
+            <label class="flex items-center gap-2 text-sm mt-4">
+              <input type="checkbox" id="activityOptIn"> Share my trades in the class activity feed
+            </label>
+          </div>
+          <div class="card p-4">
+            <h2 class="font-bold mb-2">Your class</h2>
+            <div id="classInfo" class="text-sm muted mb-3">You're not in a class yet. Create one and share the code, or join with a code from your teacher/classmate.</div>
+            <div class="flex flex-wrap gap-2">
+              <input id="classNameInput" class="input" type="text" maxlength="40" placeholder="Class name (e.g. Grade 11 Business)" style="max-width:240px">
+              <button type="button" id="createClassBtn" class="btn btn-accent btn-sm">Create class</button>
+            </div>
+            <div class="flex flex-wrap gap-2 mt-2">
+              <input id="classCodeInput" class="input" type="text" maxlength="8" placeholder="Join code" style="max-width:140px;text-transform:uppercase">
+              <button type="button" id="joinClassBtn" class="btn btn-ghost btn-sm">Join class</button>
+              <button type="button" id="leaveClassBtn" class="btn btn-ghost btn-sm hidden-view">Leave class</button>
+            </div>
+            <div id="classMsg" class="mt-3 hidden-view" role="status"></div>
+            <h3 class="font-bold mt-4 mb-2">Class leaderboard</h3>
+            <div id="classLeaderboard"></div>
+          </div>
+        </div>
+        <h2 class="font-bold mb-2">Recent class activity</h2>
+        <div class="card"><div id="activityFeed"></div>
+          <div id="activityEmpty" class="p-4 muted text-sm hidden-view">No activity yet — trades by students who share activity will appear here.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Learn -->
+    <section id="tab-learn" class="hidden-view">
+      <h1 class="text-2xl font-extrabold mb-1">Learn</h1>
+      <p class="muted text-sm mb-4">Short lessons and a quiz. Reading lessons and answering quiz questions earns XP.</p>
+      <div class="card p-4 mb-4">
+        <h2 class="font-bold mb-1">Returns lab: simple vs compound</h2>
+        <p class="muted text-sm mb-3">Simple return earns the same amount every year. Compound return earns returns on your returns — that's why starting early matters.</p>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div><label class="block text-sm font-semibold mb-1" for="labPrincipal">Starting amount ($)</label>
+            <input id="labPrincipal" class="input" type="number" min="1" step="100" value="1000"></div>
+          <div><label class="block text-sm font-semibold mb-1" for="labRate">Yearly return (%)</label>
+            <input id="labRate" class="input" type="number" min="0" max="100" step="0.5" value="8"></div>
+          <div><label class="block text-sm font-semibold mb-1" for="labYears">Years</label>
+            <input id="labYears" class="input" type="number" min="1" max="50" step="1" value="20"></div>
+          <div><label class="block text-sm font-semibold mb-1" for="labMonthly">Add monthly ($)</label>
+            <input id="labMonthly" class="input" type="number" min="0" step="10" value="0"></div>
+        </div>
+        <div id="labResult" class="mt-3 text-sm"></div>
+        <div id="labBars" class="mt-3"></div>
+      </div>
+      <h2 class="font-bold mb-2">Lessons</h2>
+      <div id="lessonList" class="mb-6"></div>
+      <h2 class="font-bold mb-2">Quiz</h2>
+      <div id="quizList" class="mb-6"></div>
+      <h2 class="font-bold mb-2">Glossary</h2>
+      <div id="glossaryList" class="stat-grid"></div>
+    </section>
   </div>
 
   <footer class="muted text-xs text-center mt-10">
@@ -250,7 +362,9 @@
 <nav id="mobileNav" aria-label="Main">
   <button type="button" class="nav-btn" data-tab="markets">Markets</button>
   <button type="button" class="nav-btn" data-tab="portfolio">Portfolio</button>
-  <button type="button" class="nav-btn" data-tab="leaderboard">Leaderboard</button>
+  <button type="button" class="nav-btn" data-tab="leaderboard">Ranks</button>
+  <button type="button" class="nav-btn" data-tab="social">Class</button>
+  <button type="button" class="nav-btn" data-tab="learn">Learn</button>
 </nav>
 
 <script type="module">
@@ -261,7 +375,8 @@ import {
   sendPasswordResetEmail, updateProfile
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getDatabase, ref, get, set, onValue, runTransaction, serverTimestamp
+  getDatabase, ref, get, set, update, push, onValue, runTransaction, serverTimestamp,
+  query, orderByChild, limitToLast
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 /* ================= CONFIG — fill these in before merging (see SETUP.md) =================
@@ -301,10 +416,22 @@ function createAccount({ username, email, now }) {
     cashUSD: STARTING_CASH_USD,
     holdings: {},
     trades: [],
+    orders: [],
     realizedPnlUSD: 0,
+    equityHistory: [{ t: now, equityUSD: STARTING_CASH_USD }],
+    stats: { limitOrdersPlaced: 0, limitFills: 0, lessonsRead: [], quizCorrect: [] },
+    activityOptIn: true,
+    classCode: "",
+    spyStartUSD: 0,
     createdAt: now,
     updatedAt: now
   };
+}
+function asArray(v) {
+  if (Array.isArray(v)) return v;
+  if (v && typeof v === "object")
+    return Object.keys(v).sort((a, b) => Number(a) - Number(b)).map((k) => v[k]);
+  return [];
 }
 
 /* RTDB may return arrays as objects with numeric keys; normalize defensively. */
@@ -314,13 +441,25 @@ function normalizeAccount(raw) {
   if (!Array.isArray(trades)) {
     trades = Object.keys(trades).sort((a, b) => Number(a) - Number(b)).map((k) => trades[k]);
   }
+  const stats = (raw.stats && typeof raw.stats === "object") ? raw.stats : {};
   return {
     username: typeof raw.username === "string" ? raw.username : "trader",
     email: typeof raw.email === "string" ? raw.email : "",
     cashUSD: Number.isFinite(raw.cashUSD) ? raw.cashUSD : STARTING_CASH_USD,
     holdings: (raw.holdings && typeof raw.holdings === "object") ? raw.holdings : {},
     trades: trades.filter((t) => t && typeof t === "object"),
+    orders: asArray(raw.orders).filter((o) => o && typeof o === "object" && o.status === "pending"),
     realizedPnlUSD: Number.isFinite(raw.realizedPnlUSD) ? raw.realizedPnlUSD : 0,
+    equityHistory: asArray(raw.equityHistory).filter((e) => e && Number.isFinite(e.t) && Number.isFinite(e.equityUSD)).slice(-200),
+    stats: {
+      limitOrdersPlaced: Number.isFinite(stats.limitOrdersPlaced) ? stats.limitOrdersPlaced : 0,
+      limitFills: Number.isFinite(stats.limitFills) ? stats.limitFills : 0,
+      lessonsRead: asArray(stats.lessonsRead).filter((x) => typeof x === "string"),
+      quizCorrect: asArray(stats.quizCorrect).filter((x) => typeof x === "string")
+    },
+    activityOptIn: raw.activityOptIn !== false,
+    classCode: typeof raw.classCode === "string" ? raw.classCode : "",
+    spyStartUSD: Number.isFinite(raw.spyStartUSD) ? raw.spyStartUSD : 0,
     createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(),
     updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now()
   };
@@ -429,6 +568,159 @@ function computeEquity(accountInput, quotesUSD) {
   };
 }
 
+/* ---- Pending (limit/stop) orders ---- */
+const MAX_PENDING_ORDERS = 20;
+function reservedCashUSD(account) {
+  return (account.orders || []).filter((o) => o.side === "buy")
+    .reduce((sum, o) => sum + o.shares * o.triggerPriceUSD, 0);
+}
+function reservedShares(account, symbol) {
+  return (account.orders || []).filter((o) => o.side === "sell" && o.symbol === symbol)
+    .reduce((sum, o) => sum + o.shares, 0);
+}
+/* order: {id, side, type:'limit'|'stop', symbol, name, market, currency, shares, triggerPriceUSD, createdAt} */
+function placePendingOrder(accountInput, order) {
+  const account = normalizeAccount(accountInput);
+  if (!account) return { ok: false, error: "Account data is missing or invalid." };
+  if (!order || (order.side !== "buy" && order.side !== "sell")) return { ok: false, error: "Order side must be buy or sell." };
+  if (order.type !== "limit" && order.type !== "stop") return { ok: false, error: "Order type must be limit or stop." };
+  const symbol = typeof order.symbol === "string" ? order.symbol.trim().toUpperCase() : "";
+  if (!/^[A-Z0-9][A-Z0-9.\-^=]*$/.test(symbol)) return { ok: false, error: "Invalid stock symbol." };
+  if (!Number.isInteger(order.shares) || order.shares < 1 || order.shares > MAX_ORDER_SHARES)
+    return { ok: false, error: "Shares must be a whole number between 1 and 100,000." };
+  if (!Number.isFinite(order.triggerPriceUSD) || order.triggerPriceUSD <= 0)
+    return { ok: false, error: "Enter a trigger price above $0." };
+  if (account.orders.length >= MAX_PENDING_ORDERS)
+    return { ok: false, error: "Maximum of " + MAX_PENDING_ORDERS + " pending orders reached. Cancel one first." };
+  if (order.side === "buy") {
+    const cost = order.shares * order.triggerPriceUSD;
+    const available = account.cashUSD - reservedCashUSD(account);
+    if (cost > available + 1e-9)
+      return { ok: false, error: "Not enough available cash: this order would reserve " + cost.toFixed(2) + " USD but only " + Math.max(0, available).toFixed(2) + " USD is unreserved." };
+    const key = encodeSymbolKey(symbol);
+    if (!account.holdings[key] && Object.keys(account.holdings).length >= MAX_POSITIONS)
+      return { ok: false, error: "Maximum of 25 open positions reached." };
+  } else {
+    const holding = account.holdings[encodeSymbolKey(symbol)];
+    const available = (holding ? holding.shares : 0) - reservedShares(account, symbol);
+    if (order.shares > available)
+      return { ok: false, error: "You only have " + Math.max(0, available) + " unreserved shares of " + symbol + " to sell." };
+  }
+  const next = cloneAccount(account);
+  const pending = {
+    id: order.id, side: order.side, type: order.type, symbol,
+    name: order.name || symbol, market: order.market || "US",
+    currency: order.currency === "CAD" ? "CAD" : "USD",
+    shares: order.shares, triggerPriceUSD: order.triggerPriceUSD,
+    createdAt: Number.isFinite(order.createdAt) ? order.createdAt : Date.now(),
+    status: "pending"
+  };
+  next.orders = [...next.orders, pending];
+  next.stats.limitOrdersPlaced += 1;
+  next.updatedAt = pending.createdAt;
+  return { ok: true, account: next, order: pending };
+}
+function shouldFillOrder(order, priceUSD) {
+  if (!order || !Number.isFinite(priceUSD) || priceUSD <= 0) return false;
+  if (order.type === "limit") return order.side === "buy" ? priceUSD <= order.triggerPriceUSD : priceUSD >= order.triggerPriceUSD;
+  if (order.type === "stop") return order.side === "buy" ? priceUSD >= order.triggerPriceUSD : priceUSD <= order.triggerPriceUSD;
+  return false;
+}
+/* Fill a pending order at the current market price (like a real broker:
+   a triggered limit/stop becomes a market order). Atomic via caller transaction. */
+function fillPendingOrder(accountInput, orderId, priceUSD, nativePrice, timestamp) {
+  const account = normalizeAccount(accountInput);
+  if (!account) return { ok: false, error: "Account data is missing or invalid." };
+  const order = account.orders.find((o) => o.id === orderId);
+  if (!order) return { ok: false, error: "Order no longer pending." };
+  if (!shouldFillOrder(order, priceUSD)) return { ok: false, error: "Trigger price not reached." };
+  const without = cloneAccount(account);
+  without.orders = without.orders.filter((o) => o.id !== orderId);
+  const applied = applyTrade(without, {
+    side: order.side, symbol: order.symbol, name: order.name, market: order.market,
+    currency: order.currency, shares: order.shares, priceUSD, nativePrice,
+    timestamp, id: "t" + timestamp.toString(36) + Math.random().toString(36).slice(2, 10)
+  });
+  if (!applied.ok) return applied;
+  applied.account.stats.limitFills += 1;
+  return { ok: true, account: applied.account, trade: applied.trade, order };
+}
+function cancelPendingOrder(accountInput, orderId) {
+  const account = normalizeAccount(accountInput);
+  if (!account) return { ok: false, error: "Account data is missing or invalid." };
+  if (!account.orders.some((o) => o.id === orderId)) return { ok: false, error: "Order not found." };
+  const next = cloneAccount(account);
+  next.orders = next.orders.filter((o) => o.id !== orderId);
+  next.updatedAt = Date.now();
+  return { ok: true, account: next };
+}
+
+/* ---- Returns math (teaching) ---- */
+function simpleReturn(principal, annualRatePct, years, monthlyAdd) {
+  const r = annualRatePct / 100;
+  const contributed = principal + monthlyAdd * 12 * years;
+  /* Simple interest: earnings never earn earnings. Monthly adds earn simple
+     interest for the time they are invested (average half the period). */
+  const interest = principal * r * years + monthlyAdd * 12 * r * years * years / 2;
+  return { contributed, final: contributed + interest, earnings: interest };
+}
+function compoundReturn(principal, annualRatePct, years, monthlyAdd) {
+  const monthlyRate = Math.pow(1 + annualRatePct / 100, 1 / 12) - 1;
+  let balance = principal;
+  for (let m = 0; m < years * 12; m++) balance = balance * (1 + monthlyRate) + monthlyAdd;
+  const contributed = principal + monthlyAdd * 12 * years;
+  return { contributed, final: balance, earnings: balance - contributed };
+}
+
+/* ---- Simulated bid/ask for teaching (real bid/ask needs a paid feed) ---- */
+function simulatedBidAsk(symbol, price) {
+  if (!Number.isFinite(price) || price <= 0) return null;
+  let hash = 0;
+  for (const ch of String(symbol)) hash = (hash * 31 + ch.charCodeAt(0)) % 997;
+  const spreadBps = 2 + (hash % 14); /* 0.02%–0.15% typical for liquid stocks */
+  const half = price * spreadBps / 10000 / 2;
+  return { bid: price - half, ask: price + half, spread: half * 2, spreadBps };
+}
+
+/* ---- Gamification: XP, levels, badges (derived from account) ---- */
+function computeXp(accountInput, equityUSD) {
+  const account = normalizeAccount(accountInput);
+  if (!account) return 0;
+  let xp = 0;
+  xp += Math.min(account.trades.length, 50) * 10;              /* trading practice */
+  xp += account.stats.limitOrdersPlaced * 15;                  /* order types */
+  xp += account.stats.limitFills * 25;
+  xp += account.stats.lessonsRead.length * 10;                 /* learning */
+  xp += account.stats.quizCorrect.length * 20;
+  xp += Object.keys(account.holdings).length * 10;             /* diversification */
+  if (account.classCode) xp += 20;                             /* joined a class */
+  if (Number.isFinite(equityUSD) && equityUSD > STARTING_CASH_USD) xp += 50; /* in profit */
+  return xp;
+}
+function levelForXp(xp) {
+  const level = Math.floor(Math.sqrt(xp / 100)) + 1;
+  const thisLevelXp = Math.pow(level - 1, 2) * 100;
+  const nextLevelXp = Math.pow(level, 2) * 100;
+  return { level, intoLevel: xp - thisLevelXp, neededForNext: nextLevelXp - thisLevelXp };
+}
+function computeBadges(accountInput, equityUSD) {
+  const account = normalizeAccount(accountInput);
+  if (!account) return [];
+  const positions = Object.keys(account.holdings).length;
+  const defs = [
+    ["first-trade", "First Trade", account.trades.length >= 1],
+    ["ten-trades", "Active Trader (10 trades)", account.trades.length >= 10],
+    ["limit-order", "Limit Order Pro", account.stats.limitOrdersPlaced >= 1],
+    ["limit-fill", "Patient Sniper (limit filled)", account.stats.limitFills >= 1],
+    ["diversified", "Diversified (5+ positions)", positions >= 5],
+    ["in-profit", "In Profit", Number.isFinite(equityUSD) && equityUSD > STARTING_CASH_USD],
+    ["bookworm", "Bookworm (3 lessons)", account.stats.lessonsRead.length >= 3],
+    ["quiz-whiz", "Quiz Whiz (5 correct)", account.stats.quizCorrect.length >= 5],
+    ["classmate", "Classmate (joined a class)", Boolean(account.classCode)]
+  ];
+  return defs.map(([id, label, earned]) => ({ id, label, earned }));
+}
+
 function convertToUSD(nativePrice, currency, cadPerUsd) {
   if (!Number.isFinite(nativePrice) || nativePrice <= 0) return null;
   if (currency !== "CAD") return nativePrice;
@@ -438,7 +730,10 @@ function convertToUSD(nativePrice, currency, cadPerUsd) {
 // === PURE LOGIC END ===
 
 if (typeof window !== "undefined") {
-  window.TradeLab = { applyTrade, computeEquity, createAccount, normalizeAccount, encodeSymbolKey, convertToUSD, STARTING_CASH_USD, MAX_ORDER_SHARES, MAX_POSITIONS, MAX_TRADE_HISTORY };
+  window.TradeLab = { applyTrade, computeEquity, createAccount, normalizeAccount, encodeSymbolKey, convertToUSD,
+    placePendingOrder, shouldFillOrder, fillPendingOrder, cancelPendingOrder, reservedCashUSD,
+    simpleReturn, compoundReturn, simulatedBidAsk, computeXp, levelForXp, computeBadges,
+    STARTING_CASH_USD, MAX_ORDER_SHARES, MAX_POSITIONS, MAX_TRADE_HISTORY };
 }
 /* ================= App state ================= */
 const WATCHLIST = [
@@ -463,7 +758,10 @@ const state = {
   selected: null, quotes: new Map(), quoteHistory: new Map(),
   fx: null, fxError: null, quoteBackoffUntil: 0,
   unsubAccount: null, unsubLeaderboard: null, leaderboardRows: [],
-  lastLeaderboardWrite: 0, resendCooldownUntil: 0
+  lastLeaderboardWrite: 0, resendCooldownUntil: 0,
+  orderType: "market", detailInfo: new Map(),
+  unsubActivity: null, activityRows: [], unsubClass: null, classData: null,
+  fillingOrders: false, lastSnapshotAt: 0
 };
 
 let auth = null, db = null;
@@ -501,10 +799,12 @@ function showView(name) {
   updateHeader();
 }
 function switchTab(tab) {
-  for (const t of ["markets", "portfolio", "leaderboard"]) show($("tab-" + t), t === tab);
+  for (const t of ["markets", "portfolio", "leaderboard", "social", "learn"]) show($("tab-" + t), t === tab);
   document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   if (tab === "portfolio") renderPortfolio();
   if (tab === "leaderboard") renderLeaderboard();
+  if (tab === "social") renderSocial();
+  if (tab === "learn") renderLearn();
 }
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
   if ($("appView").classList.contains("hidden-view")) { enterGuest(); }
@@ -652,6 +952,7 @@ async function handleVerifiedUser(user) {
   await ensureAccount(user);
   subscribeAccount(user);
   subscribeLeaderboard();
+  subscribeActivity();
   renderAll();
   refreshQuotes(true);
 }
@@ -704,6 +1005,9 @@ if (auth) {
       setAuthMode("login");
       if (state.unsubAccount) { state.unsubAccount(); state.unsubAccount = null; }
       if (state.unsubLeaderboard) { state.unsubLeaderboard(); state.unsubLeaderboard = null; }
+      if (state.unsubActivity) { state.unsubActivity(); state.unsubActivity = null; }
+      if (state.unsubClass) { state.unsubClass(); state.unsubClass = null; }
+      state.activityRows = []; state.classData = null;
       state.account = null;
       if (!state.guest) showView("auth"); else updateHeader();
       renderAll();
@@ -853,6 +1157,8 @@ function neededQuoteItems() {
   }
   /* Also quote the visible rows (capped) so search results show prices. */
   for (const item of currentListItems().slice(0, 10)) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
+  if (state.account) for (const o of state.account.orders)
+    if (!bySymbol.has(o.symbol)) bySymbol.set(o.symbol, { symbol: o.symbol, description: o.name, market: o.market, currency: o.currency, type: "" });
   return [...bySymbol.values()];
 }
 let quoteRefreshRunning = false;
@@ -880,6 +1186,10 @@ async function refreshQuotes(force) {
             price: data.c,
             change: Number.isFinite(data.d) ? data.d : null,
             changePct: Number.isFinite(data.dp) ? data.dp : null,
+            open: Number.isFinite(data.o) ? data.o : null,
+            high: Number.isFinite(data.h) ? data.h : null,
+            low: Number.isFinite(data.l) ? data.l : null,
+            prevClose: Number.isFinite(data.pc) ? data.pc : null,
             quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
             fetchedAt: Date.now()
           });
@@ -899,6 +1209,8 @@ async function refreshQuotes(force) {
   } finally {
     quoteRefreshRunning = false;
     maybeUpdateLeaderboard(false);
+    checkPendingOrders();
+    maybeEquitySnapshot();
   }
 }
 setInterval(() => refreshQuotes(false), 30000);
@@ -974,6 +1286,7 @@ function selectStock(item) {
   setBox($("tradeMsg"), "");
   renderStockList();
   renderDetail();
+  loadDetailInfo(item);
   refreshQuotes(true);
   $("detailPanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -1018,7 +1331,8 @@ function renderDetail() {
     ? "You own " + holding.shares.toLocaleString() + " shares · avg cost " + fmtUSD(holding.avgCostUSD)
     : (state.account ? "You don't own this yet." : "Log in with a verified account to trade.");
   renderSparkline(item);
-  updateEstimate();
+  renderDetailStats();
+  updateOrderPreview();
 }
 
 function renderSparkline(item) {
@@ -1053,7 +1367,268 @@ function updateEstimate() {
   const usd = convertToUSD(status.quote.price, item.currency, state.fx ? state.fx.rate : null);
   $("estTotal").textContent = usd === null ? "— (FX unavailable)" : fmtUSD(usd * qty) + " USD";
 }
-$("qtyInput").addEventListener("input", updateEstimate);
+$("qtyInput").addEventListener("input", updateOrderPreview);
+
+/* ================= Stock info (profile / metrics / news) ================= */
+const STAT_EXPLAIN = {
+  "Bid (simulated)": "Bid is the highest price a buyer is currently willing to pay. If you sell at market, you roughly get the bid. TradeLab simulates bid/ask because real quotes need a paid feed.",
+  "Ask (simulated)": "Ask is the lowest price a seller is currently willing to accept. If you buy at market, you roughly pay the ask.",
+  "Spread (simulated)": "The spread is ask minus bid — the market maker's cut. Tight spreads (liquid stocks) cost you less; wide spreads mean you lose a bit on every round trip.",
+  "Open": "The first traded price when the market opened today.",
+  "Day high": "The highest price the stock traded at today.",
+  "Day low": "The lowest price the stock traded at today.",
+  "Previous close": "Yesterday's closing price. Today's % change is measured from here.",
+  "52-week high": "The highest price in the last year. Near the high can mean momentum — or expensive.",
+  "52-week low": "The lowest price in the last year.",
+  "Market cap": "Market capitalization = share price × shares outstanding. It's the market's price tag for the whole company: large-cap = big and usually steadier, small-cap = smaller and jumpier.",
+  "Avg volume (10d)": "Volume is how many shares change hands. High average volume = liquid: easy to buy/sell without moving the price. Low volume can mean wide spreads and jumpy prices.",
+  "P/E ratio": "Price-to-earnings: how many dollars investors pay for $1 of yearly profit. High P/E = growth expectations (or overpriced); low P/E = cheaper (or trouble). Compare within the same industry.",
+  "Beta": "Beta measures jumpiness vs the whole market. Beta 1 moves with the market, 2 is twice as jumpy, 0.5 is calmer. Higher beta = higher risk and potential reward.",
+  "Dividend yield": "Yearly dividends as a % of price — cash the company pays shareholders just for holding. Not all companies pay dividends; growth companies often reinvest instead.",
+  "Industry": "The sector/industry the company operates in. Diversifying across industries reduces risk.",
+  "Exchange": "The exchange where the stock is listed (e.g. NASDAQ, NYSE, TSX). The ticker is the stock's short code on that exchange.",
+  "Shares outstanding": "How many shares of the company exist. Price × shares outstanding = market cap.",
+  "IPO date": "When the company first sold shares to the public (Initial Public Offering)."
+};
+async function loadDetailInfo(item) {
+  if (!FINNHUB_READY || item.market !== "US" || state.detailInfo.has(item.symbol)) { renderDetailStats(); return; }
+  state.detailInfo.set(item.symbol, { loading: true });
+  const get = async (path) => {
+    try {
+      const res = await fetch("https://finnhub.io/api/v1/" + path + "&token=" + encodeURIComponent(FINNHUB_API_KEY));
+      return res.ok ? await res.json() : null;
+    } catch (e) { return null; }
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const [profile, metric, news] = await Promise.all([
+    get("stock/profile2?symbol=" + encodeURIComponent(item.symbol)),
+    get("stock/metric?symbol=" + encodeURIComponent(item.symbol) + "&metric=all"),
+    get("company-news?symbol=" + encodeURIComponent(item.symbol) + "&from=" + weekAgo + "&to=" + today)
+  ]);
+  state.detailInfo.set(item.symbol, {
+    profile: profile && profile.ticker ? profile : null,
+    metric: metric && metric.metric ? metric.metric : null,
+    news: Array.isArray(news) ? news.slice(0, 5) : []
+  });
+  if (state.selected && state.selected.symbol === item.symbol) renderDetailStats();
+}
+function fmtBig(v) {
+  if (!Number.isFinite(v)) return "—";
+  if (Math.abs(v) >= 1e12) return (v / 1e12).toFixed(2) + "T";
+  if (Math.abs(v) >= 1e9) return (v / 1e9).toFixed(2) + "B";
+  if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(2) + "M";
+  if (Math.abs(v) >= 1e3) return (v / 1e3).toFixed(1) + "K";
+  return v.toFixed(2);
+}
+function renderDetailStats() {
+  const item = state.selected;
+  const grid = $("statGrid"), newsBox = $("newsBox"), bidAsk = $("bidAsk");
+  grid.replaceChildren(); newsBox.replaceChildren(); bidAsk.replaceChildren();
+  if (!item) return;
+  const status = quoteStatus(item);
+  const q = status.quote;
+  const addStat = (label, value) => {
+    if (value === null || value === undefined || value === "—") return;
+    const b = el("button", "stat");
+    b.type = "button";
+    b.appendChild(el("div", "k", label.toUpperCase()));
+    b.appendChild(el("div", "v", value));
+    b.addEventListener("click", () => {
+      const box = $("statExplain");
+      box.textContent = label + ": " + (STAT_EXPLAIN[label] || "");
+      show(box, Boolean(STAT_EXPLAIN[label]));
+    });
+    grid.appendChild(b);
+  };
+  if (q) {
+    const ba = simulatedBidAsk(item.symbol, q.price);
+    if (ba) {
+      for (const [label, val] of [["Bid (simulated)", ba.bid], ["Ask (simulated)", ba.ask], ["Spread (simulated)", ba.spread]]) {
+        const chip = el("button", "chip", label.split(" ")[0] + " " + fmtNative(val, item.currency) + (label.startsWith("Spread") ? " (" + ba.spreadBps + " bps)" : ""));
+        chip.type = "button";
+        chip.title = "Simulated for learning — real bid/ask needs a paid data feed";
+        chip.addEventListener("click", () => {
+          const box = $("statExplain");
+          box.textContent = label + ": " + STAT_EXPLAIN[label];
+          show(box, true);
+        });
+        bidAsk.appendChild(chip);
+      }
+      bidAsk.appendChild(el("span", "muted text-xs self-center", "bid/ask simulated for learning"));
+    }
+    addStat("Open", q.open ? fmtNative(q.open, item.currency) : null);
+    addStat("Day high", q.high ? fmtNative(q.high, item.currency) : null);
+    addStat("Day low", q.low ? fmtNative(q.low, item.currency) : null);
+    addStat("Previous close", q.prevClose ? fmtNative(q.prevClose, item.currency) : null);
+  }
+  const info = state.detailInfo.get(item.symbol);
+  if (info && !info.loading) {
+    const pr = info.profile, m = info.metric;
+    if (pr) {
+      addStat("Market cap", pr.marketCapitalization ? "$" + fmtBig(pr.marketCapitalization * 1e6) : null);
+      addStat("Industry", pr.finnhubIndustry || null);
+      addStat("Exchange", pr.exchange || null);
+      addStat("Shares outstanding", pr.shareOutstanding ? fmtBig(pr.shareOutstanding * 1e6) : null);
+      addStat("IPO date", pr.ipo || null);
+    }
+    if (m) {
+      addStat("52-week high", Number.isFinite(m["52WeekHigh"]) ? fmtNative(m["52WeekHigh"], item.currency) : null);
+      addStat("52-week low", Number.isFinite(m["52WeekLow"]) ? fmtNative(m["52WeekLow"], item.currency) : null);
+      addStat("Avg volume (10d)", Number.isFinite(m["10DayAverageTradingVolume"]) ? fmtBig(m["10DayAverageTradingVolume"] * 1e6) + " shares" : null);
+      addStat("P/E ratio", Number.isFinite(m.peTTM) ? m.peTTM.toFixed(1) : null);
+      addStat("Beta", Number.isFinite(m.beta) ? m.beta.toFixed(2) : null);
+      addStat("Dividend yield", Number.isFinite(m.dividendYieldIndicatedAnnual) ? m.dividendYieldIndicatedAnnual.toFixed(2) + "%" : null);
+    }
+    if (info.news && info.news.length) {
+      newsBox.appendChild(el("h3", "font-bold mb-2", "Recent news"));
+      for (const n of info.news) {
+        const row = el("div", "text-sm mb-1");
+        const a = el("a", "underline", n.headline || "Headline");
+        a.href = typeof n.url === "string" && n.url.startsWith("https://") ? n.url : "#";
+        a.target = "_blank"; a.rel = "noopener noreferrer";
+        row.appendChild(a);
+        row.appendChild(el("span", "muted", " — " + (n.source || "") +
+          (n.datetime ? " · " + new Date(n.datetime * 1000).toLocaleDateString() : "")));
+        newsBox.appendChild(row);
+      }
+    }
+  } else if (item.market === "US") {
+    grid.appendChild(el("div", "muted text-sm", "Loading stock info…"));
+  } else {
+    grid.appendChild(el("div", "muted text-sm", "Detailed stock info isn't available for TSX symbols on the current data plan."));
+  }
+  updateOrderPreview();
+}
+
+/* ================= Order ticket ================= */
+const ORDER_TYPE_HELP = {
+  market: "Market order: buy/sell right now at the best available price. Fast and guaranteed to fill, but you don't control the exact price.",
+  limit: "Limit order: only buy at or below your price (or sell at or above it). You control the price, but it may never fill if the market doesn't reach it. Cash/shares are reserved while it waits.",
+  stop: "Stop order: becomes a market order once price crosses your trigger. Often used to limit losses (stop-loss sell) or buy a breakout. It fills at the next available price, which can differ from the trigger."
+};
+document.querySelectorAll(".order-type-chip").forEach((chip) => chip.addEventListener("click", () => {
+  state.orderType = chip.dataset.orderType;
+  document.querySelectorAll(".order-type-chip").forEach((c) => c.classList.toggle("active", c === chip));
+  show($("limitPriceField"), state.orderType !== "market");
+  const item = state.selected;
+  const q = item ? quoteStatus(item).quote : null;
+  if (q && !$("limitPriceInput").value) {
+    const usd = convertToUSD(q.price, item.currency, state.fx ? state.fx.rate : null);
+    if (usd) $("limitPriceInput").value = usd.toFixed(2);
+  }
+  updateOrderPreview();
+}));
+function updateOrderPreview() {
+  $("orderTypeHelp").textContent = ORDER_TYPE_HELP[state.orderType];
+  const item = state.selected;
+  const qty = Number($("qtyInput").value);
+  const preview = $("orderPreview");
+  if (!item || !Number.isInteger(qty) || qty < 1) { preview.textContent = ""; updateEstimate(); return; }
+  const status = quoteStatus(item);
+  const priceUSD = status.quote ? convertToUSD(status.quote.price, item.currency, state.fx ? state.fx.rate : null) : null;
+  if (state.orderType === "market") {
+    preview.textContent = priceUSD
+      ? "Preview: market order for " + qty.toLocaleString() + " × " + item.symbol + " at about " + fmtUSD(priceUSD) +
+        "/share ≈ " + fmtUSD(priceUSD * qty) + " total. Fills immediately at the current price."
+      : "Preview: no valid quote right now, so a market order can't be placed.";
+  } else {
+    const trigger = Number($("limitPriceInput").value);
+    preview.textContent = Number.isFinite(trigger) && trigger > 0
+      ? "Preview: " + state.orderType + " order for " + qty.toLocaleString() + " × " + item.symbol + " triggers at " +
+        fmtUSD(trigger) + "/share (≈ " + fmtUSD(trigger * qty) + " total)" +
+        (priceUSD ? "; current price is " + fmtUSD(priceUSD) + "." : ".") +
+        " It stays pending and fills automatically when the price reaches your trigger while you're signed in."
+      : "Preview: enter a trigger price to see how this order will work.";
+  }
+  updateEstimate();
+}
+$("limitPriceInput").addEventListener("input", updateOrderPreview);
+
+/* ================= Account updates / activity / snapshots ================= */
+async function updateAccount(mutator) {
+  if (!db || !state.user) return false;
+  let ok = false;
+  const result = await runTransaction(ref(db, "accounts/" + state.user.uid), (current) => {
+    if (current === null) return undefined;
+    const next = normalizeAccount(current);
+    if (mutator(next) === false) return undefined;
+    next.updatedAt = Date.now();
+    ok = true;
+    return next;
+  });
+  return result.committed && ok;
+}
+async function postActivity(kind, text) {
+  if (!db || !state.user || !state.account || !state.account.activityOptIn) return;
+  try {
+    await push(ref(db, "activity"), {
+      uid: state.user.uid, username: state.account.username,
+      kind, text: String(text).slice(0, 200), ts: Date.now()
+    });
+  } catch (err) { console.warn("Activity post failed", err); }
+}
+async function maybeEquitySnapshot() {
+  if (!state.account || !state.user || !state.user.emailVerified) return;
+  if (Date.now() - state.lastSnapshotAt < 3600000) return;
+  const eq = computeEquity(state.account, quotesUSDMap());
+  if (!eq.complete && Object.keys(state.account.holdings).length) return;
+  const spy = state.quotes.get("SPY");
+  const last = state.account.equityHistory[state.account.equityHistory.length - 1];
+  const needSnap = !last || Date.now() - last.t > 3600000;
+  const needSpy = !state.account.spyStartUSD && spy && spy.price > 0;
+  if (!needSnap && !needSpy) { state.lastSnapshotAt = Date.now(); return; }
+  state.lastSnapshotAt = Date.now();
+  await updateAccount((next) => {
+    if (needSpy && spy) next.spyStartUSD = spy.price;
+    if (needSnap) {
+      next.equityHistory = [...next.equityHistory, { t: Date.now(), equityUSD: Math.round(eq.equityUSD * 100) / 100 }].slice(-200);
+    }
+  });
+}
+async function checkPendingOrders() {
+  if (!state.account || !state.user || !state.user.emailVerified || state.fillingOrders) return;
+  const due = state.account.orders.filter((o) => {
+    const q = state.quotes.get(o.symbol);
+    if (!q || !(q.price > 0)) return false;
+    const usd = convertToUSD(q.price, o.currency, state.fx ? state.fx.rate : null);
+    return usd !== null && shouldFillOrder(o, usd);
+  });
+  if (!due.length) return;
+  state.fillingOrders = true;
+  try {
+    for (const order of due) {
+      const q = state.quotes.get(order.symbol);
+      const usd = convertToUSD(q.price, order.currency, state.fx ? state.fx.rate : null);
+      let filled = null;
+      const result = await runTransaction(ref(db, "accounts/" + state.user.uid), (current) => {
+        if (current === null) return undefined;
+        const applied = fillPendingOrder(current, order.id, usd, q.price, Date.now());
+        if (!applied.ok) return undefined;
+        filled = applied;
+        return applied.account;
+      });
+      if (result.committed && filled) {
+        setBox($("tradeMsg"), "Your " + order.type + " order filled: " + order.side + " " +
+          order.shares.toLocaleString() + " × " + order.symbol + " at " + fmtUSD(usd) + "/share.", "ok");
+        postActivity("fill", "had a " + order.type + " order fill: " + order.side + " " +
+          order.shares.toLocaleString() + " × " + order.symbol + " @ " + fmtUSD(usd));
+        maybeUpdateLeaderboard(true);
+      }
+    }
+  } finally {
+    state.fillingOrders = false;
+    renderAll();
+  }
+}
+async function cancelOrder(orderId) {
+  const result = await runTransaction(ref(db, "accounts/" + state.user.uid), (current) => {
+    if (current === null) return undefined;
+    const applied = cancelPendingOrder(current, orderId);
+    return applied.ok ? applied.account : undefined;
+  });
+  if (result.committed) renderAll();
+}
 
 /* ================= Trading ================= */
 async function executeTrade(side) {
@@ -1065,6 +1640,32 @@ async function executeTrade(side) {
     return;
   }
   const qty = Number($("qtyInput").value);
+  if (state.orderType !== "market") {
+    const trigger = Number($("limitPriceInput").value);
+    const pending = {
+      id: "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
+      side, type: state.orderType, symbol: item.symbol, name: item.description,
+      market: item.market, currency: item.currency, shares: qty,
+      triggerPriceUSD: trigger, createdAt: Date.now()
+    };
+    const pre = placePendingOrder(state.account, pending);
+    if (!pre.ok) { setBox(msg, pre.error, "error"); return; }
+    let abort = null;
+    const result = await runTransaction(ref(db, "accounts/" + state.user.uid), (current) => {
+      if (current === null) { abort = "Account not found in the cloud yet."; return undefined; }
+      const applied = placePendingOrder(current, pending);
+      if (!applied.ok) { abort = applied.error; return undefined; }
+      return applied.account;
+    });
+    if (!result.committed) { setBox(msg, abort || "Order could not be placed. Please retry.", "error"); return; }
+    setBox(msg, state.orderType[0].toUpperCase() + state.orderType.slice(1) + " order placed: " + side + " " +
+      qty.toLocaleString() + " × " + item.symbol + " triggers at " + fmtUSD(trigger) +
+      "/share. It will fill automatically when the price reaches your trigger while you're signed in. See Portfolio → Pending orders.", "ok");
+    postActivity("order", "placed a " + state.orderType + " " + side + " order for " +
+      qty.toLocaleString() + " × " + item.symbol + " @ " + fmtUSD(trigger));
+    renderAll();
+    return;
+  }
   const status = quoteStatus(item);
   if (!status.quote || !status.fresh) {
     setBox(msg, "No fresh valid quote for " + item.symbol + " (" + status.label + "), so this trade is blocked. We never trade on invented prices.", "error");
@@ -1081,6 +1682,10 @@ async function executeTrade(side) {
     nativePrice: status.quote.price, timestamp: Date.now(),
     id: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
   };
+  if (side === "buy" && qty * priceUSD > state.account.cashUSD - reservedCashUSD(state.account) + 1e-9) {
+    setBox(msg, "Not enough unreserved cash — some of your cash is reserved by pending buy orders. Cancel one in Portfolio to free it up.", "error");
+    return;
+  }
   /* Fast local pre-check for a friendly message; the transaction re-validates. */
   const preCheck = applyTrade(state.account, order);
   if (!preCheck.ok) { setBox(msg, preCheck.error, "error"); return; }
@@ -1101,6 +1706,9 @@ async function executeTrade(side) {
     setBox(msg, (side === "buy" ? "Bought " : "Sold ") + qty.toLocaleString() + " × " + item.symbol +
       " at " + fmtUSD(priceUSD) + " USD/share (" + fmtUSD(priceUSD * qty) + " total). Paper trade only.", "ok");
     maybeUpdateLeaderboard(true);
+    postActivity("trade", (side === "buy" ? "bought " : "sold ") + qty.toLocaleString() +
+      " × " + item.symbol + " @ " + fmtUSD(priceUSD));
+    state.lastSnapshotAt = 0; maybeEquitySnapshot();
   } catch (err) {
     console.error(err);
     setBox(msg, "Trade failed to save: " + (err && err.message ? err.message : "unknown error"), "error");
@@ -1128,6 +1736,18 @@ function renderPortfolio() {
   pnlNode.textContent = fmtSignedUSD(totalPnl);
   pnlNode.className = "text-xl font-extrabold mt-1 " + pnlClass(totalPnl);
   $("pfPnlDetail").textContent = "Unrealized " + fmtSignedUSD(eq.unrealizedPnlUSD) + " · Realized " + fmtSignedUSD(account.realizedPnlUSD);
+  const retPct = (eq.equityUSD - STARTING_CASH_USD) / STARTING_CASH_USD * 100;
+  const retNode = $("pfReturn");
+  retNode.textContent = (retPct > 0 ? "+" : "") + retPct.toFixed(2) + "% since you started";
+  retNode.className = "text-xl font-extrabold " + pnlClass(retPct);
+  const spyQ = state.quotes.get("SPY");
+  $("pfBenchmark").textContent = (account.spyStartUSD && spyQ && spyQ.price > 0)
+    ? "Benchmark: $100,000 in SPY since your start would be " +
+      fmtUSD(STARTING_CASH_USD * spyQ.price / account.spyStartUSD) +
+      " (" + ((spyQ.price / account.spyStartUSD - 1) * 100).toFixed(2) + "%). Beating the market is hard — most pros don't!"
+    : "Benchmark vs SPY appears once we've recorded SPY's price at your start.";
+  renderEquityChart(account);
+  renderPendingOrders(account);
 
   const warnings = [];
   if (!eq.complete) warnings.push("Some holdings have no current quote (or no FX rate), so they are valued at average cost below. Equity is approximate until quotes arrive.");
@@ -1157,6 +1777,8 @@ function renderPortfolio() {
     tr.appendChild(el("td", hasQuote ? null : "muted", hasQuote ? fmtUSD(px) : "unavailable (avg cost used)"));
     tr.appendChild(el("td", null, fmtUSD(value)));
     tr.appendChild(el("td", pnlClass(pnl), fmtSignedUSD(pnl)));
+    const posRet = h.avgCostUSD > 0 ? (px - h.avgCostUSD) / h.avgCostUSD * 100 : 0;
+    tr.appendChild(el("td", pnlClass(posRet), (posRet > 0 ? "+" : "") + posRet.toFixed(2) + "%"));
     body.appendChild(tr);
   }
 
@@ -1172,6 +1794,55 @@ function renderPortfolio() {
     tr.appendChild(el("td", null, fmtUSD(t.priceUSD)));
     tr.appendChild(el("td", null, fmtUSD(t.totalUSD)));
     tradesBody.appendChild(tr);
+  }
+}
+
+function renderEquityChart(account) {
+  const svg = $("equityChart");
+  svg.replaceChildren();
+  const hist = account.equityHistory;
+  if (hist.length < 2) {
+    $("equityChartNote").textContent = "Equity history builds as you use TradeLab — check back after some trades and price moves.";
+    return;
+  }
+  $("equityChartNote").textContent = "Equity history (" + hist.length + " snapshots, since " +
+    new Date(hist[0].t).toLocaleDateString() + ").";
+  const vals = hist.map((e) => e.equityUSD);
+  const min = Math.min(...vals, STARTING_CASH_USD), max = Math.max(...vals, STARTING_CASH_USD);
+  const span = max - min || 1;
+  const y = (v) => 84 - ((v - min) / span) * 78;
+  const base = document.createElementNS("http://www.w3.org/2000/svg", "line");
+  base.setAttribute("x1", "0"); base.setAttribute("x2", "600");
+  base.setAttribute("y1", y(STARTING_CASH_USD)); base.setAttribute("y2", y(STARTING_CASH_USD));
+  base.setAttribute("stroke", "#8b93a7"); base.setAttribute("stroke-dasharray", "4 4");
+  svg.appendChild(base);
+  const points = hist.map((e, i) =>
+    (hist.length === 1 ? 300 : (i / (hist.length - 1)) * 596 + 2).toFixed(1) + "," + y(e.equityUSD).toFixed(1)).join(" ");
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  line.setAttribute("points", points);
+  line.setAttribute("fill", "none");
+  line.setAttribute("stroke", vals[vals.length - 1] >= STARTING_CASH_USD ? "#00c805" : "#ff5000");
+  line.setAttribute("stroke-width", "2");
+  svg.appendChild(line);
+}
+function renderPendingOrders(account) {
+  const box = $("pendingOrders");
+  box.replaceChildren();
+  show($("pendingEmpty"), account.orders.length === 0);
+  for (const o of account.orders) {
+    const row = el("div", "stock-row");
+    row.style.cursor = "default";
+    const left = el("div", "flex-1 min-w-0");
+    left.appendChild(el("div", "font-bold",
+      o.type.toUpperCase() + " " + o.side.toUpperCase() + " " + o.shares.toLocaleString() + " × " + o.symbol));
+    left.appendChild(el("div", "muted text-sm",
+      "Triggers at " + fmtUSD(o.triggerPriceUSD) + "/share · placed " + new Date(o.createdAt).toLocaleString()));
+    row.appendChild(left);
+    const cancel = el("button", "btn btn-ghost btn-sm", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => cancelOrder(o.id));
+    row.appendChild(cancel);
+    box.appendChild(row);
   }
 }
 
@@ -1218,11 +1889,296 @@ function renderLeaderboard() {
   });
 }
 
+/* ================= Social: activity, classes, gamification ================= */
+function subscribeActivity() {
+  if (state.unsubActivity) state.unsubActivity();
+  const q = query(ref(db, "activity"), orderByChild("ts"), limitToLast(50));
+  state.unsubActivity = onValue(q, (snap) => {
+    const rows = [];
+    snap.forEach((child) => { const v = child.val(); if (v && v.text) rows.push(v); });
+    state.activityRows = rows.reverse();
+    renderSocial();
+  }, (err) => console.error("Activity listener error", err));
+}
+function subscribeClass(code) {
+  if (state.unsubClass) { state.unsubClass(); state.unsubClass = null; }
+  state.classData = null;
+  if (!code) { renderSocial(); return; }
+  state.unsubClass = onValue(ref(db, "classes/" + code), (snap) => {
+    state.classData = snap.exists() ? snap.val() : null;
+    renderSocial();
+  }, (err) => console.error("Class listener error", err));
+}
+let subscribedClassCode = null;
+function renderSocial() {
+  const loggedIn = Boolean(state.user && state.user.emailVerified && state.account);
+  show($("socialGuest"), !loggedIn);
+  show($("socialBody"), loggedIn);
+  if (!loggedIn) return;
+  const account = state.account;
+  if (account.classCode !== subscribedClassCode) {
+    subscribedClassCode = account.classCode;
+    subscribeClass(account.classCode);
+  }
+  const eq = computeEquity(account, quotesUSDMap());
+  const xp = computeXp(account, eq.equityUSD);
+  const lvl = levelForXp(xp);
+  $("xpLevel").textContent = "Level " + lvl.level;
+  $("xpPoints").textContent = xp + " XP · " + (lvl.neededForNext - lvl.intoLevel) + " XP to level " + (lvl.level + 1);
+  $("xpBar").style.width = Math.min(100, lvl.intoLevel / lvl.neededForNext * 100) + "%";
+  const badges = $("badgeList");
+  badges.replaceChildren();
+  for (const b of computeBadges(account, eq.equityUSD)) {
+    badges.appendChild(el("span", "badge" + (b.earned ? " badge-earned" : ""), (b.earned ? "★ " : "☆ ") + b.label));
+  }
+  $("activityOptIn").checked = account.activityOptIn;
+  const inClass = Boolean(account.classCode);
+  show($("leaveClassBtn"), inClass);
+  $("classInfo").textContent = inClass
+    ? (state.classData
+        ? "You're in \"" + state.classData.name + "\" — join code " + account.classCode +
+          " (" + Object.keys(state.classData.members || {}).length + " members). Share the code with classmates!"
+        : "You're in class " + account.classCode + " (loading…)")
+    : "You're not in a class yet. Create one and share the code, or join with a code from your teacher/classmate.";
+  const clb = $("classLeaderboard");
+  clb.replaceChildren();
+  if (inClass && state.classData && state.classData.members) {
+    const memberUids = new Set(Object.keys(state.classData.members));
+    const rows = state.leaderboardRows.filter((r) => memberUids.has(r.uid));
+    if (!rows.length) clb.appendChild(el("div", "muted text-sm", "No standings yet — members appear after they trade."));
+    rows.forEach((row, i) => {
+      const div = el("div", "flex items-center gap-3 py-1 text-sm");
+      div.appendChild(el("span", "font-extrabold muted", "#" + (i + 1)));
+      div.appendChild(el("span", "font-bold flex-1", row.username + (row.uid === state.user.uid ? " (you)" : "")));
+      div.appendChild(el("span", null, fmtUSD(row.equityUSD)));
+      div.appendChild(el("span", pnlClass(row.pnlUSD), fmtSignedUSD(row.pnlUSD)));
+      clb.appendChild(div);
+    });
+  } else {
+    clb.appendChild(el("div", "muted text-sm", "Join a class to see its leaderboard."));
+  }
+  const feed = $("activityFeed");
+  feed.replaceChildren();
+  show($("activityEmpty"), state.activityRows.length === 0);
+  for (const row of state.activityRows) {
+    const div = el("div", "stock-row");
+    div.style.cursor = "default";
+    const left = el("div", "flex-1 min-w-0 text-sm");
+    left.appendChild(el("span", "font-bold", row.username + " "));
+    left.appendChild(el("span", null, row.text));
+    div.appendChild(left);
+    div.appendChild(el("span", "muted text-xs", row.ts ? new Date(row.ts).toLocaleString() : ""));
+    feed.appendChild(div);
+  }
+}
+$("activityOptIn").addEventListener("change", async (e) => {
+  const value = e.target.checked;
+  await updateAccount((next) => { next.activityOptIn = value; });
+});
+$("createClassBtn").addEventListener("click", async () => {
+  const name = $("classNameInput").value.trim();
+  const msg = $("classMsg");
+  if (!name) { setBox(msg, "Give your class a name first.", "error"); return; }
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 6; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  try {
+    const existing = await get(ref(db, "classes/" + code));
+    if (existing.exists()) { setBox(msg, "That code collided — tap Create again.", "error"); return; }
+    await set(ref(db, "classes/" + code), {
+      name, createdBy: state.user.uid, createdAt: Date.now(),
+      members: { [state.user.uid]: state.account.username }
+    });
+    await updateAccount((next) => { next.classCode = code; });
+    setBox(msg, "Class created! Share join code " + code + " with your classmates.", "ok");
+    postActivity("class", "created the class \"" + name + "\"");
+  } catch (err) {
+    setBox(msg, "Could not create class: " + err.message, "error");
+  }
+});
+$("joinClassBtn").addEventListener("click", async () => {
+  const code = $("classCodeInput").value.trim().toUpperCase();
+  const msg = $("classMsg");
+  if (!code) { setBox(msg, "Enter a join code.", "error"); return; }
+  try {
+    const snap = await get(ref(db, "classes/" + code));
+    if (!snap.exists()) { setBox(msg, "No class found with code " + code + ". Check the code and try again.", "error"); return; }
+    await update(ref(db, "classes/" + code + "/members"), { [state.user.uid]: state.account.username });
+    await updateAccount((next) => { next.classCode = code; });
+    setBox(msg, "Joined \"" + snap.val().name + "\"!", "ok");
+    postActivity("class", "joined the class \"" + snap.val().name + "\"");
+  } catch (err) {
+    setBox(msg, "Could not join class: " + err.message, "error");
+  }
+});
+$("leaveClassBtn").addEventListener("click", async () => {
+  const code = state.account.classCode;
+  try {
+    await update(ref(db, "classes/" + code + "/members"), { [state.user.uid]: null });
+  } catch (e) { /* leaving locally still counts */ }
+  await updateAccount((next) => { next.classCode = ""; });
+  setBox($("classMsg"), "You left the class.", "ok");
+});
+
+/* ================= Learn: lessons, quiz, glossary, returns lab ================= */
+const LESSONS = [
+  ["ticker", "What is a ticker?", "A ticker is a stock's short code on an exchange — AAPL for Apple, RY.TO for Royal Bank on the TSX. The suffix tells you the exchange/currency: .TO means Toronto, priced in Canadian dollars. Always check you're buying the right ticker: similar names and codes are a classic beginner trap."],
+  ["bid-ask", "Bid, ask, and the spread", "Markets are auctions. The bid is the most a buyer will pay right now; the ask is the least a seller will accept. The gap between them is the spread — a hidden cost of trading. Liquid stocks (Apple) have penny spreads; thin stocks can cost you several % just entering and exiting. TradeLab simulates bid/ask so you can see the concept."],
+  ["order-types", "Market vs limit vs stop orders", "A market order trades immediately at the best available price — certainty of filling, no price control. A limit order only trades at your price or better — price control, but it might never fill. A stop order sleeps until price crosses your trigger, then becomes a market order — often a stop-loss to cap losses. Try all three in the order ticket."],
+  ["volume", "Volume and liquidity", "Volume counts shares traded. High volume means lots of buyers and sellers, tight spreads, and prices you can trust. Low volume means your own order can move the price and getting out can be hard. Check average volume before trading obscure tickers."],
+  ["market-cap", "Market cap and company size", "Market capitalization = share price × shares outstanding. A $10 stock can be a giant company and a $500 stock a small one — price alone says nothing about size or cheapness. Large-caps tend to be steadier; small-caps swing more."],
+  ["pe-beta", "P/E ratio and beta", "P/E compares price to yearly profit per share: paying 30× earnings means big growth expectations. Beta measures jumpiness vs the market: 1 = moves with the market, 2 = twice as wild, 0.5 = calmer. Neither tells you to buy — they describe price and risk."],
+  ["pnl", "PnL: realized vs unrealized", "Profit and loss. Unrealized PnL is paper profit on positions you still hold — it can vanish. Realized PnL is locked in when you sell. Your equity is cash plus holdings value; return % compares equity to your starting $100,000. Watch both dollars and percent."],
+  ["compound", "Simple vs compound returns", "Simple return earns the same amount each year. Compound return earns returns on past returns, so growth accelerates over time — Einstein supposedly called it the eighth wonder of the world. Try the Returns lab above: at 8% for 30 years, compounding more than doubles what simple interest earns. Time in the market beats timing the market."],
+  ["diversification", "Diversification and risk", "Don't put everything in one stock. Spreading across companies and industries means one bad earnings report can't wipe you out. Your max 25 positions in TradeLab is a nudge to diversify — earn the Diversified badge with 5+ positions."],
+  ["benchmark", "Beating the benchmark", "SPY tracks the S&P 500 — roughly 'the market'. Most professional fund managers fail to beat it over long periods. Your Portfolio shows what $100,000 in SPY would be worth since you started. If you're below it, a boring index fund was the better trade — that's a real lesson, not a failure."]
+];
+const QUIZ = [
+  ["q1", "You place a limit buy order at $50 when the stock trades at $55. What happens?",
+    ["It fills immediately at $55", "It waits until price falls to $50 or below", "It fills at $50 right away"], 1,
+    "Limit orders only fill at your price or better — it waits."],
+  ["q2", "The bid is $99.90 and the ask is $100.10. The spread is…",
+    ["$0.20", "$100.00", "$10.00"], 0,
+    "Spread = ask − bid = $0.20. That's a cost you pay on a round trip."],
+  ["q3", "A stock's price alone tells you the company is big or cheap.",
+    ["True", "False"], 1,
+    "False — market cap (price × shares) measures size; P/E helps judge cheapness."],
+  ["q4", "You buy 10 shares at $20 and the price rises to $25, but you haven't sold. Your $50 profit is…",
+    ["Realized PnL", "Unrealized PnL", "A dividend"], 1,
+    "Unrealized — it's paper profit until you sell and lock it in."],
+  ["q5", "$1,000 at 10% simple return for 2 years vs 10% compound for 2 years:",
+    ["Both give $1,200", "Simple $1,200, compound $1,210", "Simple $1,210, compound $1,200"], 1,
+    "Compound earns interest on interest: $1,000 → $1,100 → $1,210."],
+  ["q6", "High trading volume usually means…",
+    ["The stock must go up", "It's liquid: easier to trade with tighter spreads", "The company is profitable"], 1,
+    "Volume = liquidity, not direction or quality."],
+  ["q7", "A stop-loss sell order at $45 on a stock at $50 will…",
+    ["Sell immediately at $50", "Guarantee you get exactly $45", "Become a market order if price falls to $45"], 2,
+    "It triggers at $45 then sells at the next available price — close to, not exactly, $45."],
+  ["q8", "Beta of 2.0 means the stock tends to…",
+    ["Move twice as much as the market", "Pay 2% dividends", "Double every year"], 0,
+    "Beta measures volatility vs the market — 2× the swings, up and down."]
+];
+const GLOSSARY = [
+  ["Ticker", "A stock's short trading code, e.g. AAPL, RY.TO."],
+  ["Bid / Ask", "Highest buyer price / lowest seller price right now."],
+  ["Spread", "Ask minus bid; a hidden trading cost."],
+  ["Market order", "Trade now at the best available price."],
+  ["Limit order", "Trade only at your price or better."],
+  ["Stop order", "Sleeps until a trigger price, then trades at market."],
+  ["Volume", "Shares traded in a period; signals liquidity."],
+  ["Market cap", "Share price × shares outstanding = company value."],
+  ["P/E ratio", "Price divided by earnings per share."],
+  ["Beta", "Volatility vs the overall market."],
+  ["Dividend", "Cash a company pays shareholders from profits."],
+  ["Unrealized PnL", "Paper profit/loss on positions still held."],
+  ["Realized PnL", "Profit/loss locked in by selling."],
+  ["Equity", "Cash + holdings value = your total account value."],
+  ["Benchmark", "A yardstick like SPY to compare your return against."],
+  ["Compound return", "Earning returns on your past returns."]
+];
+function renderLearn() {
+  renderReturnsLab();
+  const lessons = $("lessonList");
+  lessons.replaceChildren();
+  const read = state.account ? state.account.stats.lessonsRead : [];
+  for (const [id, title, body] of LESSONS) {
+    const card = el("div", "card p-4 mb-2");
+    const head = el("button", "font-bold w-full text-left", (read.includes(id) ? "✓ " : "") + title);
+    head.type = "button";
+    const bodyNode = el("p", "lesson-body mt-2 hidden-view", body);
+    head.addEventListener("click", async () => {
+      const opening = bodyNode.classList.contains("hidden-view");
+      bodyNode.classList.toggle("hidden-view", !opening);
+      if (opening && state.account && !state.account.stats.lessonsRead.includes(id)) {
+        await updateAccount((next) => {
+          if (!next.stats.lessonsRead.includes(id)) next.stats.lessonsRead.push(id);
+        });
+        head.textContent = "✓ " + title;
+      }
+    });
+    card.appendChild(head);
+    card.appendChild(bodyNode);
+    lessons.appendChild(card);
+  }
+  const quiz = $("quizList");
+  quiz.replaceChildren();
+  const correct = state.account ? state.account.stats.quizCorrect : [];
+  for (const [id, question, options, answer, explain] of QUIZ) {
+    const card = el("div", "card p-4 mb-2");
+    card.appendChild(el("div", "font-bold mb-2", (correct.includes(id) ? "✓ " : "") + question));
+    const feedback = el("div", "text-sm mt-2 hidden-view");
+    options.forEach((opt, i) => {
+      const b = el("button", "btn btn-ghost btn-sm quiz-opt", opt);
+      b.type = "button";
+      b.addEventListener("click", async () => {
+        const isRight = i === answer;
+        feedback.textContent = (isRight ? "Correct! +20 XP. " : "Not quite. ") + explain;
+        feedback.className = "text-sm mt-2 " + (isRight ? "accent" : "danger");
+        show(feedback, true);
+        if (isRight && state.account && !state.account.stats.quizCorrect.includes(id)) {
+          await updateAccount((next) => {
+            if (!next.stats.quizCorrect.includes(id)) next.stats.quizCorrect.push(id);
+          });
+        }
+      });
+      card.appendChild(b);
+    });
+    card.appendChild(feedback);
+    quiz.appendChild(card);
+  }
+  const gloss = $("glossaryList");
+  gloss.replaceChildren();
+  for (const [term, def] of GLOSSARY) {
+    const card = el("div", "stat");
+    card.style.cursor = "default";
+    card.appendChild(el("div", "k", term.toUpperCase()));
+    card.appendChild(el("div", "text-sm mt-1", def));
+    gloss.appendChild(card);
+  }
+}
+function renderReturnsLab() {
+  const principal = Math.max(0, Number($("labPrincipal").value) || 0);
+  const rate = Math.max(0, Number($("labRate").value) || 0);
+  const years = Math.min(50, Math.max(1, Number($("labYears").value) || 1));
+  const monthly = Math.max(0, Number($("labMonthly").value) || 0);
+  const simple = simpleReturn(principal, rate, years, monthly);
+  const compound = compoundReturn(principal, rate, years, monthly);
+  $("labResult").replaceChildren();
+  const lines = [
+    "You put in " + fmtUSD(simple.contributed) + " over " + years + " years.",
+    "Simple return: " + fmtUSD(simple.final) + " (earnings " + fmtUSD(simple.earnings) + ")",
+    "Compound return: " + fmtUSD(compound.final) + " (earnings " + fmtUSD(compound.earnings) + ")" +
+      (rate > 0 ? " — compounding adds an extra " + fmtUSD(compound.final - simple.final) +
+        ". Rule of 72: money doubles about every " + (72 / rate).toFixed(1) + " years at " + rate + "%." : "")
+  ];
+  for (const line of lines) $("labResult").appendChild(el("div", null, line));
+  const bars = $("labBars");
+  bars.replaceChildren();
+  const max = Math.max(simple.final, compound.final, 1);
+  for (const [label, val] of [["Simple", simple.final], ["Compound", compound.final]]) {
+    const row = el("div", "flex items-center gap-3 mb-2 text-sm");
+    row.appendChild(el("span", "muted", label));
+    const wrap = el("div", "bar-wrap flex-1");
+    const fill = el("div", "bar-fill");
+    fill.style.width = (val / max * 100) + "%";
+    if (label === "Simple") fill.style.background = "#8b93a7";
+    wrap.appendChild(fill);
+    row.appendChild(wrap);
+    row.appendChild(el("span", "font-bold", fmtUSD(val)));
+    bars.appendChild(row);
+  }
+}
+for (const id of ["labPrincipal", "labRate", "labYears", "labMonthly"])
+  $(id).addEventListener("input", renderReturnsLab);
+
+
 function renderAll() {
   renderStockList();
   renderDetail();
   renderPortfolio();
   renderLeaderboard();
+  renderSocial();
   updateHeader();
 }
 

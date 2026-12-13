@@ -1,1 +1,255 @@
-{"rules":{".read":false,".write":false,"accounts":{"$uid":{"$other":{".validate":false},".read":"auth != null && auth.uid == $uid && auth.token.email_verified == true",".validate":"newData.hasChildren(['username', 'email', 'cashUSD', 'realizedPnlUSD', 'createdAt', 'updatedAt'])",".write":"auth != null && auth.uid == $uid && auth.token.email_verified == true","cashUSD":{".validate":"newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000"},"createdAt":{".validate":"newData.isNumber()"},"email":{".validate":"newData.isString() && newData.val().length <= 254"},"holdings":{"$holdingKey":{"$other":{".validate":false},".validate":"newData.hasChildren(['symbol', 'name', 'market', 'currency', 'shares', 'avgCostUSD'])","avgCostUSD":{".validate":"newData.isNumber() && newData.val() > 0"},"currency":{".validate":"newData.isString() && (newData.val() == 'USD' || newData.val() == 'CAD')"},"market":{".validate":"newData.isString() && (newData.val() == 'US' || newData.val() == 'TSX')"},"name":{".validate":"newData.isString() && newData.val().length <= 200"},"shares":{".validate":"newData.isNumber() && newData.val() > 0 && newData.val() <= 100000000"},"symbol":{".validate":"newData.isString() && newData.val().length <= 32"}}},"realizedPnlUSD":{".validate":"newData.isNumber()"},"trades":{"$tradeIndex":{"$other":{".validate":false},".validate":"newData.hasChildren(['id', 'side', 'symbol', 'shares', 'priceUSD', 'nativePrice', 'currency', 'totalUSD', 'timestamp'])","currency":{".validate":"newData.isString() && (newData.val() == 'USD' || newData.val() == 'CAD')"},"id":{".validate":"newData.isString() && newData.val().length <= 64"},"nativePrice":{".validate":"newData.isNumber() && newData.val() > 0"},"priceUSD":{".validate":"newData.isNumber() && newData.val() > 0"},"shares":{".validate":"newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000"},"side":{".validate":"newData.isString() && (newData.val() == 'buy' || newData.val() == 'sell')"},"symbol":{".validate":"newData.isString() && newData.val().length <= 32"},"timestamp":{".validate":"newData.isNumber()"},"totalUSD":{".validate":"newData.isNumber() && newData.val() > 0"}}},"updatedAt":{".validate":"newData.isNumber()"},"username":{".validate":"newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"}}},"leaderboard":{"$uid":{"$other":{".validate":false},".validate":"newData.hasChildren(['username', 'equityUSD', 'pnlUSD', 'updatedAt'])",".write":"auth != null && auth.uid == $uid && auth.token.email_verified == true","equityUSD":{".validate":"newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000"},"pnlUSD":{".validate":"newData.isNumber()"},"updatedAt":{".validate":"newData.isNumber()"},"username":{".validate":"newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"}},".read":"auth != null && auth.token.email_verified == true"}}}
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "accounts": {
+      "$uid": {
+        "$other": {
+          ".validate": false
+        },
+        ".read": "auth != null && auth.uid == $uid && auth.token.email_verified == true",
+        ".validate": "newData.hasChildren(['username', 'email', 'cashUSD', 'realizedPnlUSD', 'createdAt', 'updatedAt'])",
+        ".write": "auth != null && auth.uid == $uid && auth.token.email_verified == true",
+        "cashUSD": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "email": {
+          ".validate": "newData.isString() && newData.val().length <= 254"
+        },
+        "holdings": {
+          "$holdingKey": {
+            "$other": {
+              ".validate": false
+            },
+            ".validate": "newData.hasChildren(['symbol', 'name', 'market', 'currency', 'shares', 'avgCostUSD'])",
+            "avgCostUSD": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "currency": {
+              ".validate": "newData.isString() && (newData.val() == 'USD' || newData.val() == 'CAD')"
+            },
+            "market": {
+              ".validate": "newData.isString() && (newData.val() == 'US' || newData.val() == 'TSX')"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "shares": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 100000000"
+            },
+            "symbol": {
+              ".validate": "newData.isString() && newData.val().length <= 32"
+            }
+          }
+        },
+        "realizedPnlUSD": {
+          ".validate": "newData.isNumber()"
+        },
+        "trades": {
+          "$tradeIndex": {
+            "$other": {
+              ".validate": false
+            },
+            ".validate": "newData.hasChildren(['id', 'side', 'symbol', 'shares', 'priceUSD', 'nativePrice', 'currency', 'totalUSD', 'timestamp'])",
+            "currency": {
+              ".validate": "newData.isString() && (newData.val() == 'USD' || newData.val() == 'CAD')"
+            },
+            "id": {
+              ".validate": "newData.isString() && newData.val().length <= 64"
+            },
+            "nativePrice": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "priceUSD": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "shares": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000"
+            },
+            "side": {
+              ".validate": "newData.isString() && (newData.val() == 'buy' || newData.val() == 'sell')"
+            },
+            "symbol": {
+              ".validate": "newData.isString() && newData.val().length <= 32"
+            },
+            "timestamp": {
+              ".validate": "newData.isNumber()"
+            },
+            "totalUSD": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            }
+          }
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "username": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+        },
+        "orders": {
+          "$orderIndex": {
+            "$other": {
+              ".validate": false
+            },
+            ".validate": "newData.hasChildren(['id','side','type','symbol','name','market','currency','shares','triggerPriceUSD','createdAt','status'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length <= 64"
+            },
+            "side": {
+              ".validate": "newData.isString() && (newData.val() == 'buy' || newData.val() == 'sell')"
+            },
+            "type": {
+              ".validate": "newData.isString() && (newData.val() == 'limit' || newData.val() == 'stop')"
+            },
+            "symbol": {
+              ".validate": "newData.isString() && newData.val().length <= 32"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "market": {
+              ".validate": "newData.isString() && (newData.val() == 'US' || newData.val() == 'TSX')"
+            },
+            "currency": {
+              ".validate": "newData.isString() && (newData.val() == 'USD' || newData.val() == 'CAD')"
+            },
+            "shares": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000"
+            },
+            "triggerPriceUSD": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "status": {
+              ".validate": "newData.isString() && newData.val() == 'pending'"
+            }
+          }
+        },
+        "equityHistory": {
+          "$i": {
+            "$other": {
+              ".validate": false
+            },
+            ".validate": "newData.hasChildren(['t','equityUSD'])",
+            "t": {
+              ".validate": "newData.isNumber()"
+            },
+            "equityUSD": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            }
+          }
+        },
+        "stats": {
+          "$other": {
+            ".validate": false
+          },
+          "limitOrdersPlaced": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "limitFills": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "lessonsRead": {
+            "$i": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            }
+          },
+          "quizCorrect": {
+            "$i": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            }
+          }
+        },
+        "activityOptIn": {
+          ".validate": "newData.isBoolean()"
+        },
+        "classCode": {
+          ".validate": "newData.isString() && newData.val().length <= 8"
+        },
+        "spyStartUSD": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        }
+      }
+    },
+    "leaderboard": {
+      "$uid": {
+        "$other": {
+          ".validate": false
+        },
+        ".validate": "newData.hasChildren(['username', 'equityUSD', 'pnlUSD', 'updatedAt'])",
+        ".write": "auth != null && auth.uid == $uid && auth.token.email_verified == true",
+        "equityUSD": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000"
+        },
+        "pnlUSD": {
+          ".validate": "newData.isNumber()"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "username": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+        }
+      },
+      ".read": "auth != null && auth.token.email_verified == true"
+    },
+    "activity": {
+      ".read": "auth != null && auth.token.email_verified == true",
+      ".indexOn": [
+        "ts"
+      ],
+      "$pushId": {
+        "$other": {
+          ".validate": false
+        },
+        ".write": "auth != null && auth.token.email_verified == true && ((data.exists() == false && newData.child('uid').val() == auth.uid) || (data.exists() && data.child('uid').val() == auth.uid && newData.exists() == false))",
+        ".validate": "newData.hasChildren(['uid','username','kind','text','ts'])",
+        "uid": {
+          ".validate": "newData.isString() && newData.val() == auth.uid"
+        },
+        "username": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+        },
+        "kind": {
+          ".validate": "newData.isString() && newData.val().length <= 20"
+        },
+        "text": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
+        },
+        "ts": {
+          ".validate": "newData.isNumber()"
+        }
+      }
+    },
+    "classes": {
+      "$code": {
+        "$other": {
+          ".validate": false
+        },
+        ".read": "auth != null && auth.token.email_verified == true",
+        ".write": "auth != null && auth.token.email_verified == true && data.exists() == false && newData.child('createdBy').val() == auth.uid",
+        ".validate": "newData.hasChildren(['name','createdBy','createdAt','members'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+        },
+        "createdBy": {
+          ".validate": "newData.isString()"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "members": {
+          "$memberUid": {
+            ".validate": "newData.isString() && newData.val().length <= 64",
+            ".write": "auth != null && auth.token.email_verified == true && $memberUid == auth.uid"
+          }
+        }
+      }
+    }
+  }
+}
