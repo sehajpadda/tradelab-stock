@@ -243,7 +243,7 @@
           <button type="button" id="loadMoreBtn" class="btn btn-ghost btn-sm ml-auto hidden-view">Load more</button>
         </div>
       </div>
-      <p class="muted text-xs mt-3">LIVE = price updating right now. LAST CLOSE = market is closed, so this is the last traded price. TSX is the Toronto Stock Exchange (tickers end in .TO, prices in Canadian dollars); TSX prices aren't in our data plan yet, so they show UNAVAILABLE and can't be traded — US stocks work fully.</p>
+      <p class="muted text-xs mt-3">LIVE = price updating right now. LAST CLOSE = market is closed, so this is the last traded price. DELAYED = price from a few minutes ago (most list prices). TSX is the Toronto Stock Exchange (tickers end in .TO, prices in Canadian dollars, converted to USD for your account).</p>
     </section>
 
     <!-- Portfolio -->
@@ -781,6 +781,18 @@ const POPULAR = [
   ["PFE","Pfizer Inc"],["UBER","Uber Technologies"],["ABNB","Airbnb Inc"],["COIN","Coinbase Global"],
   ["PLTR","Palantir Technologies"],["F","Ford Motor Co"],["GM","General Motors"],["T","AT&T Inc"]
 ].map(([symbol, description]) => ({ symbol, description, market: "US", currency: "USD", type: "Common Stock" }));
+const POPULAR_TSX = [
+  ["SHOP.TO","Shopify Inc"],["RY.TO","Royal Bank of Canada"],["TD.TO","Toronto-Dominion Bank"],
+  ["BMO.TO","Bank of Montreal"],["BNS.TO","Bank of Nova Scotia"],["ENB.TO","Enbridge Inc"],
+  ["CNQ.TO","Canadian Natural Resources"],["SU.TO","Suncor Energy"],["CP.TO","Canadian Pacific Kansas City"],
+  ["CNR.TO","Canadian National Railway"],["CSU.TO","Constellation Software"],["ATD.TO","Alimentation Couche-Tard"],
+  ["MFC.TO","Manulife Financial"],["SLF.TO","Sun Life Financial"],["TRP.TO","TC Energy"],
+  ["BCE.TO","BCE Inc"],["T.TO","TELUS Corp"],["ABX.TO","Barrick Gold"],["WCN.TO","Waste Connections"],
+  ["QSR.TO","Restaurant Brands International"],["L.TO","Loblaw Companies"],["MRU.TO","Metro Inc"],
+  ["DOL.TO","Dollarama Inc"],["FFH.TO","Fairfax Financial"],["BN.TO","Brookfield Corp"],
+  ["CCO.TO","Cameco Corp"],["TOU.TO","Tourmaline Oil"],["IMO.TO","Imperial Oil"],
+  ["IFC.TO","Intact Financial"],["XIU.TO","iShares S&P/TSX 60 ETF"]
+].map(([symbol, description]) => ({ symbol, description, market: "TSX", currency: "CAD", type: "Common Stock" }));
 
 const state = {
   user: null, account: null, guest: false, authMode: "login",
@@ -1098,7 +1110,7 @@ function loadDirectories() {
 function renderDirectoryStatus() {
   $("directoryStatus").textContent =
     "Search US and TSX (Toronto) stocks by ticker or company name — try “Nike” or “AAPL”. Showing popular stocks until you search. " +
-    "TSX prices aren't in our data plan yet, so Toronto stocks show UNAVAILABLE for now.";
+    "Toronto (TSX) prices are delayed and shown in Canadian dollars.";
   show($("directoryError"), false);
 }
 let searchTimer = null;
@@ -1140,7 +1152,7 @@ function currentListItems() {
       if (state.marketFilter === "ALL" || item.market === state.marketFilter) add(item);
     return [...bySymbol.values()];
   }
-  for (const item of [...WATCHLIST, ...POPULAR]) {
+  for (const item of [...WATCHLIST, ...POPULAR, ...POPULAR_TSX]) {
     if (state.marketFilter !== "ALL" && item.market !== state.marketFilter) continue;
     if (item.symbol.toUpperCase().includes(q) || item.description.toUpperCase().includes(q)) add(item);
   }
@@ -1164,8 +1176,19 @@ function quoteStatus(item) {
      close, not live — label it honestly. Paper trades may still use it. */
   if (q.quoteTime && Date.now() - q.quoteTime > 30 * 60 * 1000)
     return { label: "LAST CLOSE", cls: "badge badge-warn", quote: q, fresh: true };
-  if (item.market === "TSX") return { label: "DELAYED / UNVERIFIED", cls: "badge badge-warn", quote: q, fresh: true };
+  if (!marketOpenET())
+    return { label: "LAST CLOSE", cls: "badge badge-warn", quote: q, fresh: true };
+  if (q.delayed) return { label: "DELAYED", cls: "badge badge-warn", quote: q, fresh: true };
   return { label: "LIVE", cls: "badge badge-live", quote: q, fresh: true };
+}
+function marketOpenET() {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hour12: false }).formatToParts(new Date());
+    const get = (t) => parts.find((x) => x.type === t).value;
+    if (["Sat", "Sun"].includes(get("weekday"))) return false;
+    const mins = Number(get("hour")) * 60 + Number(get("minute"));
+    return mins >= 570 && mins < 960;
+  } catch { return true; }
 }
 function quotesUSDMap() {
   const map = new Map();
@@ -1187,7 +1210,7 @@ function neededQuoteItems() {
   /* Selected + visible search results first, so a searched stock like Nike
      gets its price immediately instead of waiting behind the watchlist. */
   if (state.selected) bySymbol.set(state.selected.symbol, state.selected);
-  for (const item of currentListItems().slice(0, 10)) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
+  for (const item of currentListItems().slice(0, 25)) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
   for (const item of WATCHLIST) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
   if (state.account) for (const k of Object.keys(state.account.holdings)) {
     const h = state.account.holdings[k];
@@ -1199,51 +1222,97 @@ function neededQuoteItems() {
 }
 let quoteRefreshRunning = false;
 let quoteRefreshQueued = false;
+
+/* Batch quotes via TradingView's public scanner (CORS-enabled): one request
+   prices every visible US + TSX stock, including Toronto listings our
+   Finnhub plan excludes. Scanner data can be delayed, so it is labeled
+   DELAYED (or LAST CLOSE outside market hours) — never LIVE. The selected
+   US stock is upgraded with a direct Finnhub quote when available. */
+async function scannerBatch(market, tickers) {
+  if (!tickers.length) return new Map();
+  const res = await fetch("https://scanner.tradingview.com/" + market + "/scan", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain" },
+    body: JSON.stringify({
+      symbols: { tickers },
+      columns: ["close", "change", "change_abs", "open", "high", "low", "volume"]
+    })
+  });
+  if (!res.ok) throw new Error("scanner " + res.status);
+  const data = await res.json();
+  const out = new Map();
+  for (const row of data.data || []) out.set(row.s, row.d);
+  return out;
+}
+function storeScannerQuote(symbol, d) {
+  if (!Array.isArray(d) || !Number.isFinite(d[0]) || d[0] <= 0) return false;
+  state.quotes.set(symbol, {
+    price: d[0],
+    changePct: Number.isFinite(d[1]) ? d[1] : null,
+    change: Number.isFinite(d[2]) ? d[2] : null,
+    open: Number.isFinite(d[3]) ? d[3] : null,
+    high: Number.isFinite(d[4]) ? d[4] : null,
+    low: Number.isFinite(d[5]) ? d[5] : null,
+    volume: Number.isFinite(d[6]) ? d[6] : null,
+    prevClose: Number.isFinite(d[2]) ? d[0] - d[2] : null,
+    quoteTime: null, delayed: true, fetchedAt: Date.now()
+  });
+  const hist = state.quoteHistory.get(symbol) || [];
+  hist.push(d[0]);
+  state.quoteHistory.set(symbol, hist.slice(-60));
+  return true;
+}
 async function refreshQuotes(force) {
-  if (!FINNHUB_READY) return;
   if (quoteRefreshRunning) { quoteRefreshQueued = true; return; }
-  if (Date.now() < state.quoteBackoffUntil) return;
   quoteRefreshRunning = true;
   try {
-    for (const item of neededQuoteItems()) {
-      if (Date.now() < state.quoteBackoffUntil) break;
-      const existing = state.quotes.get(item.symbol);
-      if (!force && existing && Date.now() - existing.fetchedAt < 25000) continue;
-      try {
-        const url = "https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(item.symbol) + "&token=" + encodeURIComponent(FINNHUB_API_KEY);
-        const res = await fetch(url);
-        if (res.status === 429) {
-          state.quoteBackoffUntil = Date.now() + 60000;
-          console.warn("Finnhub rate limit (429); backing off quotes for 60s.");
-          break;
-        }
-        if (!res.ok) throw new Error("quote " + res.status);
-        const data = await res.json();
-        if (data && Number.isFinite(data.c) && data.c > 0) {
-          state.quotes.set(item.symbol, {
-            price: data.c,
-            change: Number.isFinite(data.d) ? data.d : null,
-            changePct: Number.isFinite(data.dp) ? data.dp : null,
-            open: Number.isFinite(data.o) ? data.o : null,
-            high: Number.isFinite(data.h) ? data.h : null,
-            low: Number.isFinite(data.l) ? data.l : null,
-            prevClose: Number.isFinite(data.pc) ? data.pc : null,
-            quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
-            fetchedAt: Date.now()
-          });
-          const hist = state.quoteHistory.get(item.symbol) || [];
-          hist.push(data.c);
-          state.quoteHistory.set(item.symbol, hist.slice(-60));
-        } else {
-          /* Zero/empty quote = unavailable (common for TSX on lower Finnhub plans). Never invent a price. */
-          state.quotes.delete(item.symbol);
-        }
-      } catch (err) {
-        console.warn("Quote failed for", item.symbol, err);
-      }
-      renderStockList(); renderDetail(); renderPortfolio(); updateHeader();
-      await new Promise((r) => setTimeout(r, 250)); /* stay well under free-tier rate limits */
+    const items = neededQuoteItems();
+    const tsx = items.filter((i) => i.market === "TSX");
+    const us = items.filter((i) => i.market !== "TSX");
+    const jobs = [];
+    if (tsx.length) jobs.push(scannerBatch("canada", tsx.map((i) => "TSX:" + i.symbol.replace(/\.TO$/i, "")))
+      .then((rows) => { for (const i of tsx) storeScannerQuote(i.symbol, rows.get("TSX:" + i.symbol.replace(/\.TO$/i, ""))); })
+      .catch((err) => console.warn("TSX scanner failed", err)));
+    if (us.length) {
+      const tickers = [];
+      for (const i of us) for (const ex of ["NASDAQ", "NYSE", "AMEX"]) tickers.push(ex + ":" + i.symbol);
+      jobs.push(scannerBatch("america", tickers)
+        .then((rows) => {
+          for (const i of us) {
+            for (const ex of ["NASDAQ", "NYSE", "AMEX"]) {
+              if (storeScannerQuote(i.symbol, rows.get(ex + ":" + i.symbol))) break;
+            }
+          }
+        })
+        .catch((err) => console.warn("US scanner failed", err)));
     }
+    await Promise.all(jobs);
+    /* Upgrade the selected US stock with a direct Finnhub quote (LIVE). */
+    const sel = state.selected;
+    if (FINNHUB_READY && sel && sel.market !== "TSX" && Date.now() >= state.quoteBackoffUntil) {
+      try {
+        const res = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(sel.symbol) + "&token=" + encodeURIComponent(FINNHUB_API_KEY));
+        if (res.status === 429) state.quoteBackoffUntil = Date.now() + 60000;
+        else if (res.ok) {
+          const data = await res.json();
+          if (data && Number.isFinite(data.c) && data.c > 0) {
+            const prev = state.quotes.get(sel.symbol) || {};
+            state.quotes.set(sel.symbol, {
+              ...prev, price: data.c,
+              change: Number.isFinite(data.d) ? data.d : prev.change,
+              changePct: Number.isFinite(data.dp) ? data.dp : prev.changePct,
+              open: Number.isFinite(data.o) ? data.o : prev.open,
+              high: Number.isFinite(data.h) ? data.h : prev.high,
+              low: Number.isFinite(data.l) ? data.l : prev.low,
+              prevClose: Number.isFinite(data.pc) ? data.pc : prev.prevClose,
+              quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
+              delayed: false, fetchedAt: Date.now()
+            });
+          }
+        }
+      } catch (err) { console.warn("Finnhub quote failed", err); }
+    }
+    renderStockList(); renderDetail(); renderPortfolio(); updateHeader();
   } finally {
     quoteRefreshRunning = false;
     maybeUpdateLeaderboard(false);
@@ -1354,7 +1423,7 @@ function renderDetail() {
     $("detailChange").className = "text-sm " + pnlClass(status.quote.change);
   } else {
     $("detailChange").textContent = item.market === "TSX"
-      ? "No price available for this Toronto (TSX) stock yet — Canadian prices aren't in our data plan. You can still learn about it, but trading needs a real price, so it's blocked for now."
+      ? "No price came back for this Toronto (TSX) stock — it may be halted or very illiquid. Trading needs a real price, so it's blocked until one appears."
       : "Waiting for a valid quote…";
     $("detailChange").className = "text-sm muted";
   }
@@ -1548,7 +1617,7 @@ function renderDetailStats() {
   } else if (item.market === "US") {
     grid.appendChild(el("div", "muted text-sm", "Loading stock info…"));
   } else {
-    grid.appendChild(el("div", "muted text-sm", "Detailed stock info isn't available for Toronto (TSX) stocks yet."));
+    grid.appendChild(el("div", "muted text-sm", "Company details (market cap, P/E…) aren't available for Toronto (TSX) stocks yet — price, volume and order practice still work."));
   }
   updateOrderPreview();
 }
