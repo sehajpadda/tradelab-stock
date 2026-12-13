@@ -152,3 +152,25 @@ Cloud Function) — out of scope for the static site.
 - [ ] Leaderboard shows your username/equity (no email) and updates after a trade.
 - [ ] Mobile layout: bottom navigation works; tables scroll horizontally.
 - [ ] In the Firebase Console, confirm data lands under `accounts/{uid}` and `leaderboard/{uid}` only, and that rules are the published ones (not test mode).
+
+
+## Education & gamification release (2026-12-13)
+
+Objective: classmates/students learn trading, order placement, ticker/stock-info
+concepts, PnL and simple vs compound returns, with gamification.
+
+- **Stock info:** profile/metrics/news from Finnhub (US), tap-any-stat explainers,
+  simulated bid/ask/spread (labeled; real bid/ask needs a paid feed).
+- **Order types:** market, limit, stop. Pending orders reserve cash/shares and
+  fill at the current price when the trigger is reached while the owner is
+  signed in (no server watches prices 24/7 on the static/Spark setup).
+- **Returns:** return %, per-position return, equity-history snapshots, SPY
+  benchmark, simple-vs-compound Returns lab in Learn.
+- **Gamification:** XP/levels/badges, opt-in class activity feed (`activity/`),
+  class groups with join codes (`classes/{code}`) + class leaderboard,
+  Learn tab with 10 lessons, 8-question quiz, glossary.
+- **Search:** Finnhub `/stock/symbol` sends no CORS header, so symbol search
+  uses `/search` for US + TSX (supersedes PR #3).
+- **Deploy order:** publish updated `database.rules.json`
+  (`firebase deploy --only database`) BEFORE merging, since account writes now
+  include orders/stats/equityHistory/class fields that old rules reject.
