@@ -198,6 +198,7 @@
             <div id="detailChange" class="text-sm muted"></div>
             <div id="detailUsd" class="text-sm muted"></div>
             <div id="detailQuoteNote" class="text-sm muted"></div>
+            <div id="detailInterlisted" class="text-sm accent mt-1"></div>
             <div id="detailOwned" class="text-sm mt-1"></div>
           </div>
         </div>
@@ -757,10 +758,35 @@ function convertToUSD(nativePrice, currency, cadPerUsd) {
   if (!Number.isFinite(cadPerUsd) || cadPerUsd <= 0) return null;
   return nativePrice / cadPerUsd;
 }
+/* Interlisted companies trade in both Toronto (CAD) and the US (USD).
+   TSX quotes on our data plan are delayed ~15 minutes, but the US listing
+   quotes live — converting it at today's exchange rate gives a close
+   estimate of where the TSX price is right now. ONLY these verified pairs
+   are mapped; never guess a US equivalent for other TSX symbols (XIU.TO,
+   for example, has none). The estimate is display-only teaching info: it
+   must never feed trading, portfolio valuation, the leaderboard, or
+   pending-order fills — those always use the official TSX price. */
+const INTERLISTED_US_SYMBOL = {
+  "SHOP.TO": "SHOP",
+  "RY.TO": "RY",
+  "TD.TO": "TD",
+  "ENB.TO": "ENB",
+  "CNQ.TO": "CNQ"
+};
+function interlistedUsSymbol(symbol) {
+  return Object.prototype.hasOwnProperty.call(INTERLISTED_US_SYMBOL, symbol)
+    ? INTERLISTED_US_SYMBOL[symbol] : null;
+}
+function interlistedEstimateCAD(usPriceUSD, cadPerUsd) {
+  if (!Number.isFinite(usPriceUSD) || usPriceUSD <= 0) return null;
+  if (!Number.isFinite(cadPerUsd) || cadPerUsd <= 0) return null;
+  return usPriceUSD * cadPerUsd;
+}
 // === PURE LOGIC END ===
 
 if (typeof window !== "undefined") {
   window.TradeLab = { applyTrade, computeEquity, createAccount, normalizeAccount, encodeSymbolKey, convertToUSD,
+    interlistedUsSymbol, interlistedEstimateCAD, INTERLISTED_US_SYMBOL,
     placePendingOrder, shouldFillOrder, fillPendingOrder, cancelPendingOrder, reservedCashUSD,
     simpleReturn, compoundReturn, simulatedBidAsk, computeXp, levelForXp, computeBadges,
     STARTING_CASH_USD, MAX_ORDER_SHARES, MAX_POSITIONS, MAX_TRADE_HISTORY };
@@ -808,6 +834,9 @@ const state = {
   directory: { US: [], TSX: [] }, directoryErrors: {}, directoryLoading: false,
   marketFilter: "ALL", query: "", renderLimit: 100,
   selected: null, quotes: new Map(), quoteHistory: new Map(),
+  /* Display-only interlisted estimates, kept OUT of state.quotes so they
+     can never leak into trading, portfolio, leaderboard, or order fills. */
+  interlistedQuotes: new Map(),
   fx: null, fxError: null, quoteBackoffUntil: 0,
   unsubAccount: null, unsubLeaderboard: null, leaderboardRows: [],
   lastLeaderboardWrite: 0, resendCooldownUntil: 0,
@@ -1198,6 +1227,28 @@ function fmtFetchedTime(q) {
   if (!q || !Number.isFinite(q.fetchedAt)) return null;
   return new Date(q.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
+/* Secondary estimate line for interlisted TSX stocks (see
+   INTERLISTED_US_SYMBOL). Shown only with a fresh US quote and a valid
+   exchange rate; hidden otherwise rather than showing a stale or invented
+   number. Labeled "last close" outside market hours, never "live". */
+function renderInterlistedEstimate(item) {
+  const box = $("detailInterlisted");
+  if (!box) return;
+  const usSymbol = item && item.market === "TSX" ? interlistedUsSymbol(item.symbol) : null;
+  const q = usSymbol ? state.interlistedQuotes.get(item.symbol) : null;
+  const estCAD = q ? interlistedEstimateCAD(q.priceUSD, state.fx ? state.fx.rate : null) : null;
+  if (!usSymbol || !q || q.usSymbol !== usSymbol || estCAD === null ||
+      !Number.isFinite(q.fetchedAt) || Date.now() - q.fetchedAt > 90000) {
+    box.textContent = "";
+    return;
+  }
+  const live = marketOpenET() && !(q.quoteTime && Date.now() - q.quoteTime > 30 * 60 * 1000);
+  box.textContent = (live ? "Live US listing: " : "US listing (last close): ") +
+    usSymbol + " " + fmtUSD(q.priceUSD) + " USD ≈ " + fmtNative(estCAD, "CAD") +
+    " (estimate using today's exchange rate — same company, listed in both countries. " +
+    "The TSX price above is " + (live ? "delayed ~15 min" : "the last close") +
+    " and is the one trades use.)";
+}
 function marketOpenET() {
   try {
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hour12: false }).formatToParts(new Date());
@@ -1336,6 +1387,26 @@ async function refreshQuotes(force) {
           }
         }
       } catch (err) { console.warn("Finnhub quote failed", err); }
+    }
+    /* Interlisted TSX stock selected: fetch its US listing's Finnhub quote
+       for the display-only estimate line. Stored separately from
+       state.quotes so it can never affect trades or valuations. */
+    const interlistedUs = sel && sel.market === "TSX" ? interlistedUsSymbol(sel.symbol) : null;
+    if (FINNHUB_READY && interlistedUs && Date.now() >= state.quoteBackoffUntil) {
+      try {
+        const res = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(interlistedUs) + "&token=" + encodeURIComponent(FINNHUB_API_KEY));
+        if (res.status === 429) state.quoteBackoffUntil = Date.now() + 60000;
+        else if (res.ok) {
+          const data = await res.json();
+          if (data && Number.isFinite(data.c) && data.c > 0) {
+            state.interlistedQuotes.set(sel.symbol, {
+              usSymbol: interlistedUs, priceUSD: data.c,
+              quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
+              fetchedAt: Date.now()
+            });
+          }
+        }
+      } catch (err) { console.warn("Finnhub interlisted quote failed", err); }
     }
     renderStockList(); renderDetail(); renderPortfolio(); updateHeader();
   } finally {
@@ -1528,6 +1599,7 @@ function renderDetail() {
     $("detailUsd").textContent = "";
     $("detailQuoteNote").textContent = "";
   }
+  renderInterlistedEstimate(item);
   const holding = state.account ? state.account.holdings[encodeSymbolKey(item.symbol)] : null;
   const canTrade = Boolean(state.user && state.user.emailVerified && state.account);
   $("buyBtn").disabled = !canTrade;
