@@ -197,6 +197,7 @@
             <div id="detailPrice" class="text-3xl font-extrabold mt-2">—</div>
             <div id="detailChange" class="text-sm muted"></div>
             <div id="detailUsd" class="text-sm muted"></div>
+            <div id="detailQuoteNote" class="text-sm muted"></div>
             <div id="detailOwned" class="text-sm mt-1"></div>
           </div>
         </div>
@@ -249,7 +250,7 @@
           <button type="button" id="loadMoreBtn" class="btn btn-ghost btn-sm ml-auto hidden-view">Load more</button>
         </div>
       </div>
-      <p class="muted text-xs mt-3">LIVE = price updating right now. LAST CLOSE = market is closed, so this is the last traded price. DELAYED = price from a few minutes ago (most list prices). TSX is the Toronto Stock Exchange (tickers end in .TO, prices in Canadian dollars, converted to USD for your account).</p>
+      <p class="muted text-xs mt-3">LIVE = price updating right now. LAST CLOSE = market is closed, so this is the last traded price. DELAYED = price from about 15 minutes ago (most list prices, and all TSX prices — so a TSX price can look unchanged between updates, then jump when the delayed feed catches up). TSX is the Toronto Stock Exchange (tickers end in .TO, prices in Canadian dollars, converted to USD for your account).</p>
     </section>
 
     <!-- Portfolio -->
@@ -1190,6 +1191,13 @@ function quoteStatus(item) {
   if (q.delayed) return { label: "DELAYED", cls: "badge badge-warn", quote: q, fresh: true };
   return { label: "LIVE", cls: "badge badge-live", quote: q, fresh: true };
 }
+/* Human-readable "last checked" time for a quote, e.g. "9:44 AM". This is
+   when TradeLab last fetched the price — for delayed TSX quotes the price
+   itself is about 15 minutes older than that. */
+function fmtFetchedTime(q) {
+  if (!q || !Number.isFinite(q.fetchedAt)) return null;
+  return new Date(q.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
 function marketOpenET() {
   try {
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hour12: false }).formatToParts(new Date());
@@ -1505,10 +1513,20 @@ function renderDetail() {
   if (item.currency === "CAD" && status.quote) {
     const usd = convertToUSD(status.quote.price, "CAD", state.fx ? state.fx.rate : null);
     $("detailUsd").textContent = usd !== null
-      ? "≈ " + fmtUSD(usd) + " per share at the current USD/CAD rate. Trades settle in USD."
+      ? fmtNative(status.quote.price, "CAD") + " ≈ " + fmtUSD(usd) + " USD per share at the current USD/CAD rate. Trades settle in USD."
       : "USD equivalent unavailable — FX rate missing, so TSX trading is paused.";
+    /* TSX has no live quote on our data plan: the price above comes from a
+       delayed (~15 min) feed. Say so plainly so an unchanged price between
+       30-second refreshes doesn't look broken. Never label TSX as LIVE. */
+    const checkedAt = fmtFetchedTime(status.quote);
+    $("detailQuoteNote").textContent = status.label === "LAST CLOSE"
+      ? "TSX price is the last close (market closed) — not live." +
+        (checkedAt ? " Last checked " + checkedAt + "." : "")
+      : "TSX prices are delayed about 15 minutes, so this can look unchanged between updates, then jump when the delayed feed catches up." +
+        (checkedAt ? " Last checked " + checkedAt + "." : "");
   } else {
     $("detailUsd").textContent = "";
+    $("detailQuoteNote").textContent = "";
   }
   const holding = state.account ? state.account.holdings[encodeSymbolKey(item.symbol)] : null;
   const canTrade = Boolean(state.user && state.user.emailVerified && state.account);
@@ -1946,10 +1964,26 @@ function renderPortfolio() {
     const symCell = el("td");
     symCell.appendChild(el("div", "font-bold", h.symbol));
     symCell.appendChild(el("div", "muted text-xs", h.name + " · " + h.market));
+    /* TSX holdings are priced from a delayed (~15 min) feed, never live —
+       label them so a flat-looking price isn't mistaken for a bug. */
+    const isTsx = h.market === "TSX" || h.currency === "CAD";
+    const rawQuote = state.quotes.get(h.symbol);
+    if (isTsx) {
+      const st = quoteStatus({ symbol: h.symbol });
+      const badgeRow = el("div", "mt-1");
+      badgeRow.appendChild(el("span", st.cls, st.label === "LIVE" ? "DELAYED" : st.label));
+      symCell.appendChild(badgeRow);
+    }
     tr.appendChild(symCell);
     tr.appendChild(el("td", null, h.shares.toLocaleString()));
     tr.appendChild(el("td", null, fmtUSD(h.avgCostUSD)));
-    tr.appendChild(el("td", hasQuote ? null : "muted", hasQuote ? fmtUSD(px) : "unavailable (avg cost used)"));
+    const priceCell = el("td", hasQuote ? null : "muted",
+      hasQuote ? fmtUSD(px) : "unavailable (avg cost used)");
+    if (isTsx && hasQuote && rawQuote && rawQuote.price > 0) {
+      priceCell.appendChild(el("div", "muted text-xs",
+        fmtNative(rawQuote.price, "CAD") + " · delayed ~15 min"));
+    }
+    tr.appendChild(priceCell);
     tr.appendChild(el("td", null, fmtUSD(value)));
     tr.appendChild(el("td", pnlClass(pnl), fmtSignedUSD(pnl)));
     const posRet = h.avgCostUSD > 0 ? (px - h.avgCostUSD) / h.avgCostUSD * 100 : 0;
