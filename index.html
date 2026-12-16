@@ -870,6 +870,7 @@ const fmtUSD = (v) => Number.isFinite(v) ? v.toLocaleString("en-US", { style: "c
 const fmtNative = (v, currency) => Number.isFinite(v)
   ? v.toLocaleString(currency === "CAD" ? "en-CA" : "en-US", { style: "currency", currency }) + (currency === "CAD" ? " CAD" : "") : "—";
 const fmtSignedUSD = (v) => Number.isFinite(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + fmtUSD(Math.abs(v)) : "—";
+const fmtPnl = (v) => "P&L " + fmtSignedUSD(v);
 function pnlClass(v) { return v > 0 ? "accent" : v < 0 ? "danger" : "muted"; }
 
 /* ================= Views & tabs ================= */
@@ -1517,7 +1518,7 @@ function renderStockList() {
     left.appendChild(titleLine);
     left.appendChild(el("div", "muted text-sm truncate", item.description));
     row.appendChild(left);
-    const right = el("div", "text-right");
+    const right = el("div", "text-right shrink-0 whitespace-nowrap");
     right.appendChild(el("div", "font-bold", status.quote ? fmtNative(status.quote.price, item.currency) : "—"));
     if (status.quote && Number.isFinite(status.quote.changePct)) {
       const pct = status.quote.changePct;
@@ -2178,8 +2179,13 @@ function renderPendingOrders(account) {
 async function maybeUpdateLeaderboard(force) {
   if (!db || !state.user || !state.user.emailVerified || !state.account) return;
   if (!force && Date.now() - state.lastLeaderboardWrite < 30000) return;
-  state.lastLeaderboardWrite = Date.now();
   const eq = computeEquity(state.account, quotesUSDMap());
+  /* Never publish an incomplete equity: a holding without a quote yet is
+     valued at average cost, which reads as exactly $100,000 / $0 P&L and
+     would overwrite the real standing (e.g. +$700) until the next write.
+     Skip without consuming the throttle so the next refresh retries. */
+  if (!eq.complete && Object.keys(state.account.holdings).length) return;
+  state.lastLeaderboardWrite = Date.now();
   try {
     await set(ref(db, "leaderboard/" + state.user.uid), {
       username: state.account.username,
@@ -2203,11 +2209,11 @@ function renderLeaderboard() {
       div.style.cursor = "default";
       div.appendChild(el("span", "font-extrabold muted", "#" + (i + 1)));
       const n = el("div", "flex-1 min-w-0");
-      n.appendChild(el("span", "font-bold", name));
+      n.appendChild(el("span", "font-bold block truncate", name));
       div.appendChild(n);
-      const right = el("div", "text-right");
+      const right = el("div", "text-right shrink-0 whitespace-nowrap");
       right.appendChild(el("div", "font-bold", fmtUSD(eq)));
-      right.appendChild(el("div", "text-sm " + pnlClass(pnl), fmtSignedUSD(pnl)));
+      right.appendChild(el("div", "text-sm " + pnlClass(pnl), fmtPnl(pnl)));
       div.appendChild(right);
       list.appendChild(div);
     });
@@ -2223,11 +2229,11 @@ function renderLeaderboard() {
     div.style.cursor = "default";
     div.appendChild(el("span", "font-extrabold muted", "#" + (i + 1)));
     const name = el("div", "flex-1 min-w-0");
-    name.appendChild(el("span", "font-bold", row.username + (isMe ? " (you)" : "")));
+    name.appendChild(el("span", "font-bold block truncate", row.username + (isMe ? " (you)" : "")));
     div.appendChild(name);
-    const right = el("div", "text-right");
+    const right = el("div", "text-right shrink-0 whitespace-nowrap");
     right.appendChild(el("div", "font-bold", fmtUSD(row.equityUSD)));
-    right.appendChild(el("div", "text-sm " + pnlClass(row.pnlUSD), fmtSignedUSD(row.pnlUSD)));
+    right.appendChild(el("div", "text-sm " + pnlClass(row.pnlUSD), fmtPnl(row.pnlUSD)));
     div.appendChild(right);
     list.appendChild(div);
   });
@@ -2295,7 +2301,7 @@ function renderSocial() {
       div.appendChild(el("span", "font-extrabold muted", "#" + (i + 1)));
       div.appendChild(el("span", "font-bold flex-1", row.username + (row.uid === state.user.uid ? " (you)" : "")));
       div.appendChild(el("span", null, fmtUSD(row.equityUSD)));
-      div.appendChild(el("span", pnlClass(row.pnlUSD), fmtSignedUSD(row.pnlUSD)));
+      div.appendChild(el("span", pnlClass(row.pnlUSD), fmtPnl(row.pnlUSD)));
       clb.appendChild(div);
     });
   } else {
