@@ -211,7 +211,7 @@
           <button type="button" class="chip chart-range-chip" data-range="60M">5Y</button>
         </div>
         <div id="tvChart" style="height:360px;border:1px solid var(--border);border-radius:.75rem;overflow:hidden"></div>
-        <p class="muted text-xs mt-2">Chart by TradingView. Green/red candles show each day's open, high, low and close — tap or hover a candle to see its values. Past movement doesn't predict the future.</p>
+        <p class="muted text-xs mt-2">Chart by TradingView. Green/red candles show each day's open, high, low and close — tap or hover a candle to see its values. Today's candle color compares to today's open, while the % change at the top compares to yesterday's close, so they can disagree. For TSX stocks the chart and the top price are both delayed ~15 minutes; the top price refreshes every ~10 seconds to track the chart, but small differences can remain because they update at different moments. Past movement doesn't predict the future.</p>
         <div id="bidAsk" class="flex flex-wrap gap-2 mt-4"></div>
         <h3 class="font-bold mt-5 mb-2">Stock info <span class="muted text-sm font-normal">— tap any stat to learn what it means</span></h3>
         <div id="statGrid" class="stat-grid"></div>
@@ -1338,8 +1338,99 @@ function storeScannerQuote(symbol, d) {
   state.quoteHistory.set(symbol, hist.slice(-60));
   return true;
 }
+/* Upgrade the selected stock with a direct Finnhub quote: a US stock gets
+   a LIVE quote; an interlisted TSX stock gets its US listing's quote for
+   the display-only estimate line (stored separately from state.quotes so
+   it can never affect trades or valuations). Respects the 429 backoff. */
+async function upgradeSelectedQuote(sel) {
+  if (!sel) return;
+  if (FINNHUB_READY && sel && sel.market !== "TSX" && Date.now() >= state.quoteBackoffUntil) {
+    try {
+      const res = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(sel.symbol) + "&token=" + encodeURIComponent(FINNHUB_API_KEY));
+      if (res.status === 429) state.quoteBackoffUntil = Date.now() + 60000;
+      else if (res.ok) {
+        const data = await res.json();
+        if (data && Number.isFinite(data.c) && data.c > 0) {
+          const prev = state.quotes.get(sel.symbol) || {};
+          state.quotes.set(sel.symbol, {
+            ...prev, price: data.c,
+            change: Number.isFinite(data.d) ? data.d : prev.change,
+            changePct: Number.isFinite(data.dp) ? data.dp : prev.changePct,
+            open: Number.isFinite(data.o) ? data.o : prev.open,
+            high: Number.isFinite(data.h) ? data.h : prev.high,
+            low: Number.isFinite(data.l) ? data.l : prev.low,
+            prevClose: Number.isFinite(data.pc) ? data.pc : prev.prevClose,
+            quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
+            delayed: false, fetchedAt: Date.now()
+          });
+        }
+      }
+    } catch (err) { console.warn("Finnhub quote failed", err); }
+  }
+  /* Interlisted TSX stock selected: fetch its US listing's Finnhub quote
+     for the display-only estimate line. Stored separately from
+     state.quotes so it can never affect trades or valuations. */
+  const interlistedUs = sel && sel.market === "TSX" ? interlistedUsSymbol(sel.symbol) : null;
+  if (FINNHUB_READY && interlistedUs && Date.now() >= state.quoteBackoffUntil) {
+    try {
+      const res = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(interlistedUs) + "&token=" + encodeURIComponent(FINNHUB_API_KEY));
+      if (res.status === 429) state.quoteBackoffUntil = Date.now() + 60000;
+      else if (res.ok) {
+        const data = await res.json();
+        if (data && Number.isFinite(data.c) && data.c > 0) {
+          state.interlistedQuotes.set(sel.symbol, {
+            usSymbol: interlistedUs, priceUSD: data.c,
+            quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
+            fetchedAt: Date.now()
+          });
+        }
+      }
+    } catch (err) { console.warn("Finnhub interlisted quote failed", err); }
+  }
+}
+
+/* The chart (TradingView widget) ticks constantly on its own delayed
+   stream, while the top price used to refresh only with the 30-second
+   full-list batch, so the two disagreed. The widget is an embedded
+   iframe whose price the page cannot read, so exact copying is not
+   possible; instead the OPENED stock's quote refreshes every ~10
+   seconds from the same sources (TSX: single-symbol scanner request,
+   still DELAYED ~15 min; US: Finnhub LIVE; interlisted estimate with
+   it) so the top price tracks the chart as closely as honestly
+   possible. Guards: no overlap with itself or the full refresh, and
+   paused while the tab is hidden. Full list stays at 30 seconds. */
+const SELECTED_REFRESH_MS = 10000;
+let selectedRefreshRunning = false;
+async function refreshSelectedQuote() {
+  const sel = state.selected;
+  if (!sel || document.hidden || quoteRefreshRunning || selectedRefreshRunning) return;
+  selectedRefreshRunning = true;
+  try {
+    if (sel.market === "TSX") {
+      const ticker = "TSX:" + sel.symbol.replace(/\.TO$/i, "");
+      try {
+        const rows = await scannerBatch("canada", [ticker]);
+        storeScannerQuote(sel.symbol, rows.get(ticker));
+      } catch (err) { console.warn("TSX selected scanner failed", err); }
+    }
+    await upgradeSelectedQuote(sel);
+    if (state.selected && state.selected.symbol === sel.symbol) renderDetail();
+    renderPortfolio(); updateHeader();
+  } finally {
+    selectedRefreshRunning = false;
+    maybeUpdateLeaderboard(false);
+    checkPendingOrders();
+    maybeEquitySnapshot();
+    if (quoteRefreshQueued) { quoteRefreshQueued = false; refreshQuotes(false); }
+  }
+}
+setInterval(refreshSelectedQuote, SELECTED_REFRESH_MS);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshSelectedQuote();
+});
+
 async function refreshQuotes(force) {
-  if (quoteRefreshRunning) { quoteRefreshQueued = true; return; }
+  if (quoteRefreshRunning || selectedRefreshRunning) { quoteRefreshQueued = true; return; }
   quoteRefreshRunning = true;
   try {
     const items = neededQuoteItems();
@@ -1363,51 +1454,7 @@ async function refreshQuotes(force) {
         .catch((err) => console.warn("US scanner failed", err)));
     }
     await Promise.all(jobs);
-    /* Upgrade the selected US stock with a direct Finnhub quote (LIVE). */
-    const sel = state.selected;
-    if (FINNHUB_READY && sel && sel.market !== "TSX" && Date.now() >= state.quoteBackoffUntil) {
-      try {
-        const res = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(sel.symbol) + "&token=" + encodeURIComponent(FINNHUB_API_KEY));
-        if (res.status === 429) state.quoteBackoffUntil = Date.now() + 60000;
-        else if (res.ok) {
-          const data = await res.json();
-          if (data && Number.isFinite(data.c) && data.c > 0) {
-            const prev = state.quotes.get(sel.symbol) || {};
-            state.quotes.set(sel.symbol, {
-              ...prev, price: data.c,
-              change: Number.isFinite(data.d) ? data.d : prev.change,
-              changePct: Number.isFinite(data.dp) ? data.dp : prev.changePct,
-              open: Number.isFinite(data.o) ? data.o : prev.open,
-              high: Number.isFinite(data.h) ? data.h : prev.high,
-              low: Number.isFinite(data.l) ? data.l : prev.low,
-              prevClose: Number.isFinite(data.pc) ? data.pc : prev.prevClose,
-              quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
-              delayed: false, fetchedAt: Date.now()
-            });
-          }
-        }
-      } catch (err) { console.warn("Finnhub quote failed", err); }
-    }
-    /* Interlisted TSX stock selected: fetch its US listing's Finnhub quote
-       for the display-only estimate line. Stored separately from
-       state.quotes so it can never affect trades or valuations. */
-    const interlistedUs = sel && sel.market === "TSX" ? interlistedUsSymbol(sel.symbol) : null;
-    if (FINNHUB_READY && interlistedUs && Date.now() >= state.quoteBackoffUntil) {
-      try {
-        const res = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(interlistedUs) + "&token=" + encodeURIComponent(FINNHUB_API_KEY));
-        if (res.status === 429) state.quoteBackoffUntil = Date.now() + 60000;
-        else if (res.ok) {
-          const data = await res.json();
-          if (data && Number.isFinite(data.c) && data.c > 0) {
-            state.interlistedQuotes.set(sel.symbol, {
-              usSymbol: interlistedUs, priceUSD: data.c,
-              quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
-              fetchedAt: Date.now()
-            });
-          }
-        }
-      } catch (err) { console.warn("Finnhub interlisted quote failed", err); }
-    }
+    await upgradeSelectedQuote(state.selected);
     renderStockList(); renderDetail(); renderPortfolio(); updateHeader();
   } finally {
     quoteRefreshRunning = false;
@@ -1588,12 +1635,12 @@ function renderDetail() {
       : "USD equivalent unavailable — FX rate missing, so TSX trading is paused.";
     /* TSX has no live quote on our data plan: the price above comes from a
        delayed (~15 min) feed. Say so plainly so an unchanged price between
-       30-second refreshes doesn't look broken. Never label TSX as LIVE. */
+       refreshes doesn't look broken. Never label TSX as LIVE. */
     const checkedAt = fmtFetchedTime(status.quote);
     $("detailQuoteNote").textContent = status.label === "LAST CLOSE"
       ? "TSX price is the last close (market closed) — not live." +
         (checkedAt ? " Last checked " + checkedAt + "." : "")
-      : "TSX prices are delayed about 15 minutes, so this can look unchanged between updates, then jump when the delayed feed catches up." +
+      : "TSX prices are delayed about 15 minutes. This price refreshes every ~10 seconds to track the chart below, but small differences can remain because they update at different moments." +
         (checkedAt ? " Last checked " + checkedAt + "." : "");
   } else {
     $("detailUsd").textContent = "";
