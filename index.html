@@ -837,6 +837,9 @@ const state = {
   /* Display-only interlisted estimates, kept OUT of state.quotes so they
      can never leak into trading, portfolio, leaderboard, or order fills. */
   interlistedQuotes: new Map(),
+  /* Last Finnhub live-quote attempt per US holding symbol, so portfolio
+     holdings can be kept live without hammering the shared rate limit. */
+  holdingLiveAttemptAt: new Map(),
   fx: null, fxError: null, quoteBackoffUntil: 0,
   unsubAccount: null, unsubLeaderboard: null, leaderboardRows: [],
   lastLeaderboardWrite: 0, resendCooldownUntil: 0,
@@ -883,7 +886,13 @@ function showView(name) {
 function switchTab(tab) {
   for (const t of ["markets", "portfolio", "leaderboard", "social", "learn"]) show($("tab-" + t), t === tab);
   document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-  if (tab === "portfolio") renderPortfolio();
+  if (tab === "portfolio") {
+    renderPortfolio();
+    /* Opening Portfolio must show every holding's profit without the
+       student first opening each stock: refresh holding quotes now
+       (throttled inside refreshQuotes) and re-render when they land. */
+    refreshQuotes(false);
+  }
   if (tab === "leaderboard") renderLeaderboard();
   if (tab === "social") renderSocial();
   if (tab === "learn") renderLearn();
@@ -1259,12 +1268,25 @@ function marketOpenET() {
     return mins >= 570 && mins < 960;
   } catch { return true; }
 }
+/* A .TO symbol is a Toronto listing priced in CAD no matter what an old
+   holding record says; trusting a mismatched stored market/currency
+   would price it on the wrong exchange or skip FX conversion, leaving
+   its profit stuck at $0 until the stock is opened from search. */
+function isTsxSymbol(symbol) { return /\.TO$/i.test(String(symbol || "")); }
+function holdingQuoteItem(h) {
+  const tsx = isTsxSymbol(h.symbol) || h.market === "TSX" || h.currency === "CAD";
+  return {
+    symbol: h.symbol, description: h.name,
+    market: tsx ? "TSX" : "US", currency: tsx ? "CAD" : "USD", type: ""
+  };
+}
 function quotesUSDMap() {
   const map = new Map();
   const add = (symbol, currency) => {
     const q = state.quotes.get(symbol);
     if (!q || !(q.price > 0)) return;
-    const usd = convertToUSD(q.price, currency, state.fx ? state.fx.rate : null);
+    const usd = convertToUSD(q.price, isTsxSymbol(symbol) ? "CAD" : currency,
+      state.fx ? state.fx.rate : null);
     if (usd !== null) map.set(symbol, usd);
   };
   for (const item of WATCHLIST) add(item.symbol, item.currency);
@@ -1283,10 +1305,10 @@ function neededQuoteItems() {
   for (const item of WATCHLIST) if (!bySymbol.has(item.symbol)) bySymbol.set(item.symbol, item);
   if (state.account) for (const k of Object.keys(state.account.holdings)) {
     const h = state.account.holdings[k];
-    if (!bySymbol.has(h.symbol)) bySymbol.set(h.symbol, { symbol: h.symbol, description: h.name, market: h.market, currency: h.currency, type: "" });
+    if (!bySymbol.has(h.symbol)) bySymbol.set(h.symbol, holdingQuoteItem(h));
   }
   if (state.account) for (const o of state.account.orders)
-    if (!bySymbol.has(o.symbol)) bySymbol.set(o.symbol, { symbol: o.symbol, description: o.name, market: o.market, currency: o.currency, type: "" });
+    if (!bySymbol.has(o.symbol)) bySymbol.set(o.symbol, holdingQuoteItem(o));
   return [...bySymbol.values()];
 }
 let quoteRefreshRunning = false;
@@ -1321,8 +1343,22 @@ async function scannerBatch(market, tickers) {
   for (const row of data.data || []) out.set(row.s, row.d);
   return out;
 }
+/* Scanner prices are ~15 minutes old when fetched. A live Finnhub quote
+   newer than that must never be overwritten by the delayed batch —
+   that overwrite is what made portfolio profit appear while a stock
+   was open (live) and vanish after leaving it (delayed price from
+   before the move). Keep the live quote until it is older than the
+   scanner delay; by then the scanner has caught up to it. */
+const SCANNER_DELAY_MS = 15 * 60 * 1000;
+function shouldKeepLiveQuote(existing, now) {
+  if (!existing || existing.delayed !== false || !(existing.price > 0)) return false;
+  const effectiveAt = Number.isFinite(existing.quoteTime) && existing.quoteTime > 0
+    ? existing.quoteTime : existing.fetchedAt;
+  return Number.isFinite(effectiveAt) && now - effectiveAt < SCANNER_DELAY_MS;
+}
 function storeScannerQuote(symbol, d) {
   if (!Array.isArray(d) || !Number.isFinite(d[0]) || d[0] <= 0) return false;
+  if (shouldKeepLiveQuote(state.quotes.get(symbol), Date.now())) return true;
   state.quotes.set(symbol, {
     price: d[0],
     changePct: Number.isFinite(d[1]) ? d[1] : null,
@@ -1339,54 +1375,95 @@ function storeScannerQuote(symbol, d) {
   state.quoteHistory.set(symbol, hist.slice(-60));
   return true;
 }
+/* One Finnhub quote fetch, respecting the shared 429 backoff. Returns
+   the raw quote or null; never invents a price on failure. */
+async function fetchFinnhubQuote(symbol) {
+  if (!FINNHUB_READY || Date.now() < state.quoteBackoffUntil) return null;
+  try {
+    const res = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(symbol) + "&token=" + encodeURIComponent(FINNHUB_API_KEY));
+    if (res.status === 429) { state.quoteBackoffUntil = Date.now() + 60000; return null; }
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data && Number.isFinite(data.c) && data.c > 0 ? data : null;
+  } catch (err) { console.warn("Finnhub quote failed", err); return null; }
+}
+function storeLiveQuote(symbol, data) {
+  const prev = state.quotes.get(symbol) || {};
+  state.quotes.set(symbol, {
+    ...prev, price: data.c,
+    change: Number.isFinite(data.d) ? data.d : prev.change,
+    changePct: Number.isFinite(data.dp) ? data.dp : prev.changePct,
+    open: Number.isFinite(data.o) ? data.o : prev.open,
+    high: Number.isFinite(data.h) ? data.h : prev.high,
+    low: Number.isFinite(data.l) ? data.l : prev.low,
+    prevClose: Number.isFinite(data.pc) ? data.pc : prev.prevClose,
+    quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
+    delayed: false, fetchedAt: Date.now()
+  });
+}
+/* Which US holdings get a live-quote attempt this cycle. Holdings with
+   no quote at all come first (the scanner cannot price some symbols —
+   e.g. listings outside its NASDAQ/NYSE/AMEX prefixes — and without a
+   quote their profit reads $0 at average cost until the stock is
+   opened). The rest rotate oldest-first, capped per cycle and throttled
+   per symbol, because the Finnhub key and its rate limit are shared by
+   every student using the site. TSX holdings stay on the delayed
+   scanner price; the interlisted estimate remains display-only. */
+const HOLDING_LIVE_CAP = 10;
+const HOLDING_LIVE_MIN_INTERVAL_MS = 55000;
+function selectHoldingLiveRefresh(holdings, quotes, attemptAt, now) {
+  const candidates = [];
+  for (const h of holdings) {
+    const item = holdingQuoteItem(h);
+    if (item.market === "TSX") continue;
+    const q = quotes.get(h.symbol);
+    const missing = !q || !(q.price > 0);
+    const lastAttempt = attemptAt.get(h.symbol) || 0;
+    const minInterval = missing ? 15000 : HOLDING_LIVE_MIN_INTERVAL_MS;
+    if (now - lastAttempt < minInterval) continue;
+    candidates.push({ symbol: h.symbol, missing, lastAttempt });
+  }
+  candidates.sort((a, b) =>
+    (a.missing === b.missing ? a.lastAttempt - b.lastAttempt : a.missing ? -1 : 1));
+  return candidates.slice(0, HOLDING_LIVE_CAP).map((c) => c.symbol);
+}
+async function upgradeHoldingQuotes() {
+  if (!state.account) return;
+  const holdings = Object.values(state.account.holdings);
+  const symbols = selectHoldingLiveRefresh(
+    holdings, state.quotes, state.holdingLiveAttemptAt, Date.now());
+  for (let i = 0; i < symbols.length; i += 5) {
+    await Promise.all(symbols.slice(i, i + 5).map(async (symbol) => {
+      state.holdingLiveAttemptAt.set(symbol, Date.now());
+      const data = await fetchFinnhubQuote(symbol);
+      if (data) storeLiveQuote(symbol, data);
+    }));
+    if (Date.now() < state.quoteBackoffUntil) break;
+  }
+}
 /* Upgrade the selected stock with a direct Finnhub quote: a US stock gets
    a LIVE quote; an interlisted TSX stock gets its US listing's quote for
    the display-only estimate line (stored separately from state.quotes so
    it can never affect trades or valuations). Respects the 429 backoff. */
 async function upgradeSelectedQuote(sel) {
   if (!sel) return;
-  if (FINNHUB_READY && sel && sel.market !== "TSX" && Date.now() >= state.quoteBackoffUntil) {
-    try {
-      const res = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(sel.symbol) + "&token=" + encodeURIComponent(FINNHUB_API_KEY));
-      if (res.status === 429) state.quoteBackoffUntil = Date.now() + 60000;
-      else if (res.ok) {
-        const data = await res.json();
-        if (data && Number.isFinite(data.c) && data.c > 0) {
-          const prev = state.quotes.get(sel.symbol) || {};
-          state.quotes.set(sel.symbol, {
-            ...prev, price: data.c,
-            change: Number.isFinite(data.d) ? data.d : prev.change,
-            changePct: Number.isFinite(data.dp) ? data.dp : prev.changePct,
-            open: Number.isFinite(data.o) ? data.o : prev.open,
-            high: Number.isFinite(data.h) ? data.h : prev.high,
-            low: Number.isFinite(data.l) ? data.l : prev.low,
-            prevClose: Number.isFinite(data.pc) ? data.pc : prev.prevClose,
-            quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
-            delayed: false, fetchedAt: Date.now()
-          });
-        }
-      }
-    } catch (err) { console.warn("Finnhub quote failed", err); }
+  if (sel.market !== "TSX" && !isTsxSymbol(sel.symbol)) {
+    const data = await fetchFinnhubQuote(sel.symbol);
+    if (data) storeLiveQuote(sel.symbol, data);
   }
   /* Interlisted TSX stock selected: fetch its US listing's Finnhub quote
      for the display-only estimate line. Stored separately from
      state.quotes so it can never affect trades or valuations. */
   const interlistedUs = sel && sel.market === "TSX" ? interlistedUsSymbol(sel.symbol) : null;
-  if (FINNHUB_READY && interlistedUs && Date.now() >= state.quoteBackoffUntil) {
-    try {
-      const res = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(interlistedUs) + "&token=" + encodeURIComponent(FINNHUB_API_KEY));
-      if (res.status === 429) state.quoteBackoffUntil = Date.now() + 60000;
-      else if (res.ok) {
-        const data = await res.json();
-        if (data && Number.isFinite(data.c) && data.c > 0) {
-          state.interlistedQuotes.set(sel.symbol, {
-            usSymbol: interlistedUs, priceUSD: data.c,
-            quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
-            fetchedAt: Date.now()
-          });
-        }
-      }
-    } catch (err) { console.warn("Finnhub interlisted quote failed", err); }
+  if (interlistedUs) {
+    const data = await fetchFinnhubQuote(interlistedUs);
+    if (data) {
+      state.interlistedQuotes.set(sel.symbol, {
+        usSymbol: interlistedUs, priceUSD: data.c,
+        quoteTime: Number.isFinite(data.t) && data.t > 0 ? data.t * 1000 : null,
+        fetchedAt: Date.now()
+      });
+    }
   }
 }
 
@@ -1404,18 +1481,22 @@ const SELECTED_REFRESH_MS = 10000;
 let selectedRefreshRunning = false;
 async function refreshSelectedQuote() {
   const sel = state.selected;
-  if (!sel || document.hidden || quoteRefreshRunning || selectedRefreshRunning) return;
+  const portfolioVisible = !$("tab-portfolio").classList.contains("hidden-view");
+  if ((!sel && !portfolioVisible) || document.hidden || quoteRefreshRunning || selectedRefreshRunning) return;
   selectedRefreshRunning = true;
   try {
-    if (sel.market === "TSX") {
+    if (sel && sel.market === "TSX") {
       const ticker = "TSX:" + sel.symbol.replace(/\.TO$/i, "");
       try {
         const rows = await scannerBatch("canada", [ticker]);
         storeScannerQuote(sel.symbol, rows.get(ticker));
       } catch (err) { console.warn("TSX selected scanner failed", err); }
     }
-    await upgradeSelectedQuote(sel);
-    if (state.selected && state.selected.symbol === sel.symbol) renderDetail();
+    if (sel) await upgradeSelectedQuote(sel);
+    /* While Portfolio is on screen, keep holding quotes fresh too
+       (per-symbol throttled), even if no stock is selected. */
+    if (portfolioVisible) await upgradeHoldingQuotes();
+    if (sel && state.selected && state.selected.symbol === sel.symbol) renderDetail();
     renderPortfolio(); updateHeader();
   } finally {
     selectedRefreshRunning = false;
@@ -1430,8 +1511,14 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshSelectedQuote();
 });
 
+let lastFullRefreshAt = 0;
 async function refreshQuotes(force) {
   if (quoteRefreshRunning || selectedRefreshRunning) { quoteRefreshQueued = true; return; }
+  /* Portfolio-tab opens and search typing call this often; the 30-second
+     interval is the normal cadence, so don't re-batch more than every
+     few seconds unless forced (stock opened, account loaded). */
+  if (!force && Date.now() - lastFullRefreshAt < 8000) return;
+  lastFullRefreshAt = Date.now();
   quoteRefreshRunning = true;
   try {
     const items = neededQuoteItems();
@@ -1456,6 +1543,11 @@ async function refreshQuotes(force) {
     }
     await Promise.all(jobs);
     await upgradeSelectedQuote(state.selected);
+    /* Keep every US holding on the same live basis as the opened stock,
+       so portfolio profit does not depend on which stock is selected.
+       TSX holdings remain delayed scanner prices (labeled as such), so
+       portfolio and leaderboard value holdings the same way. */
+    await upgradeHoldingQuotes();
     renderStockList(); renderDetail(); renderPortfolio(); updateHeader();
   } finally {
     quoteRefreshRunning = false;
@@ -2084,16 +2176,17 @@ function renderPortfolio() {
     const symCell = el("td");
     symCell.appendChild(el("div", "font-bold", h.symbol));
     symCell.appendChild(el("div", "muted text-xs", h.name + " · " + h.market));
-    /* TSX holdings are priced from a delayed (~15 min) feed, never live —
-       label them so a flat-looking price isn't mistaken for a bug. */
-    const isTsx = h.market === "TSX" || h.currency === "CAD";
+    /* Label every holding's price freshness (US live, TSX delayed ~15
+       min, stale/unavailable when a quote has not arrived) so profit
+       based on an older price is never mistaken for a live number.
+       TSX is never labeled live. */
+    const isTsx = holdingQuoteItem(h).market === "TSX";
     const rawQuote = state.quotes.get(h.symbol);
-    if (isTsx) {
-      const st = quoteStatus({ symbol: h.symbol });
-      const badgeRow = el("div", "mt-1");
-      badgeRow.appendChild(el("span", st.cls, st.label === "LIVE" ? "DELAYED" : st.label));
-      symCell.appendChild(badgeRow);
-    }
+    const st = quoteStatus({ symbol: h.symbol });
+    const badgeRow = el("div", "mt-1");
+    badgeRow.appendChild(el("span", st.cls,
+      isTsx && st.label === "LIVE" ? "DELAYED" : st.label));
+    symCell.appendChild(badgeRow);
     tr.appendChild(symCell);
     tr.appendChild(el("td", null, h.shares.toLocaleString()));
     tr.appendChild(el("td", null, fmtUSD(h.avgCostUSD)));
