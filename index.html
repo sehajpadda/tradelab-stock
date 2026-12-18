@@ -2474,7 +2474,9 @@ const LESSONS = [
   ["pnl", "PnL: realized vs unrealized", "Profit and loss. Unrealized PnL is paper profit on positions you still hold — it can vanish. Realized PnL is locked in when you sell. Your equity is cash plus holdings value; return % compares equity to your starting $100,000. Watch both dollars and percent."],
   ["compound", "Simple vs compound returns", "Simple return earns the same amount each year. Compound return earns returns on past returns, so growth accelerates over time — Einstein supposedly called it the eighth wonder of the world. Try the Returns lab above: at 8% for 30 years, compounding more than doubles what simple interest earns. Time in the market beats timing the market."],
   ["diversification", "Diversification and risk", "Don't put everything in one stock. Spreading across companies and industries means one bad earnings report can't wipe you out. Your max 25 positions in TradeLab is a nudge to diversify — earn the Diversified badge with 5+ positions."],
-  ["benchmark", "Beating the benchmark", "SPY tracks the S&P 500 — roughly 'the market'. Most professional fund managers fail to beat it over long periods. Your Portfolio shows what $100,000 in SPY would be worth since you started. If you're below it, a boring index fund was the better trade — that's a real lesson, not a failure."]
+  ["index-etf", "Index vs ETF: why you buy SPY, not the S&P 500", "An index like the S&P 500 is a scoreboard: a list tracking 500 big US companies. You can't buy a scoreboard — there's no S&P 500 company. An ETF (exchange-traded fund) like SPY is a fund that holds those companies, so buying one SPY share gives you a tiny slice of all 500 at once. Same in Canada: XIU.TO holds the S&P/TSX 60. Index = the list, ETF = the tradable version."],
+  ["benchmark", "Beating the benchmark", "SPY tracks the S&P 500 — roughly 'the market'. Most professional fund managers fail to beat it over long periods. Your Portfolio shows what $100,000 in SPY would be worth since you started. If you're below it, a boring index fund was the better trade — that's a real lesson, not a failure."],
+  ["paper-vs-real", "Paper loss vs real loss", "Holding through a $1,000 paper loss feels easy because it isn't actual money — nothing real is gone. Real money changes your emotions: the same drop can make people panic-sell at the bottom and lock in the loss. That's why TradeLab exists. Build the habits now while it's paper — limit orders, sensible position sizes, cashing out wins, comparing before buying — so the playbook is automatic later. And learn patience vs stubbornness: holding is smart if the company is still good; if it's actually broken, selling is the lesson."]
 ];
 const QUIZ = [
   ["q1", "You place a limit buy order at $50 when the stock trades at $55. What happens?",
@@ -2500,7 +2502,13 @@ const QUIZ = [
     "It triggers at $45 then sells at the next available price — close to, not exactly, $45."],
   ["q8", "Beta of 2.0 means the stock tends to…",
     ["Move twice as much as the market", "Pay 2% dividends", "Double every year"], 0,
-    "Beta measures volatility vs the market — 2× the swings, up and down."]
+    "Beta measures volatility vs the market — 2× the swings, up and down."],
+  ["q9", "Why can't you buy the S&P 500 itself?",
+    ["It's too expensive", "It's an index — a list/scoreboard, not a company; you buy an ETF like SPY that holds its companies", "It's only sold in Canada"], 1,
+    "Index = the list. ETF = the tradable fund that holds the companies on the list."],
+  ["q10", "You're down $1,000 in TradeLab and feel calm. With real money, the same drop would…",
+    ["Feel exactly the same", "Probably feel much worse — real losses trigger panic-selling, which is why you build habits on paper first", "Be impossible"], 1,
+    "Paper loss doesn't hurt; real loss does. Habits built now protect you later."]
 ];
 const GLOSSARY = [
   ["Ticker", "A stock's short trading code, e.g. AAPL, RY.TO."],
@@ -2518,7 +2526,10 @@ const GLOSSARY = [
   ["Realized PnL", "Profit/loss locked in by selling."],
   ["Equity", "Cash + holdings value = your total account value."],
   ["Benchmark", "A yardstick like SPY to compare your return against."],
-  ["Compound return", "Earning returns on your past returns."]
+  ["Compound return", "Earning returns on your past returns."],
+  ["Index", "A list tracking a group of stocks, e.g. the S&P 500. A scoreboard — you can't buy it directly."],
+  ["ETF", "Exchange-traded fund: a fund holding many stocks that trades like one share, e.g. SPY, XIU.TO."],
+  ["Paper trading", "Practising with pretend money, like TradeLab. No real gains or losses."]
 ];
 function renderLearn() {
   renderReturnsLab();
