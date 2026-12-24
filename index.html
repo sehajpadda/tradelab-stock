@@ -1225,9 +1225,11 @@ function quoteStatus(item) {
      close, not live — label it honestly. Paper trades may still use it. */
   if (q.quoteTime && Date.now() - q.quoteTime > 30 * 60 * 1000)
     return { label: "LAST CLOSE", cls: "badge badge-warn", quote: q, fresh: true };
-  if (!marketOpenET())
+  const market = item.market === "TSX" || isTsxSymbol(item.symbol) ? "TSX" : "US";
+  if (!marketOpenET(market))
     return { label: "LAST CLOSE", cls: "badge badge-warn", quote: q, fresh: true };
-  if (q.delayed) return { label: "DELAYED", cls: "badge badge-warn", quote: q, fresh: true };
+  /* TSX prices are delayed on our data plan — never label them LIVE. */
+  if (market === "TSX" || q.delayed) return { label: "DELAYED", cls: "badge badge-warn", quote: q, fresh: true };
   return { label: "LIVE", cls: "badge badge-live", quote: q, fresh: true };
 }
 /* Human-readable "last checked" time for a quote, e.g. "9:44 AM". This is
@@ -1252,20 +1254,72 @@ function renderInterlistedEstimate(item) {
     box.textContent = "";
     return;
   }
-  const live = marketOpenET() && !(q.quoteTime && Date.now() - q.quoteTime > 30 * 60 * 1000);
+  /* Judge each exchange on its own calendar: on a split day (e.g.
+     Dec 28, 2026) the US listing can be live while the TSX is closed. */
+  const live = marketOpenET("US") && !(q.quoteTime && Date.now() - q.quoteTime > 30 * 60 * 1000);
+  const tsxOpen = marketOpenET("TSX");
   box.textContent = (live ? "Live US listing: " : "US listing (last close): ") +
     usSymbol + " " + fmtUSD(q.priceUSD) + " USD ≈ " + fmtNative(estCAD, "CAD") +
     " (estimate using today's exchange rate — same company, listed in both countries. " +
-    "The TSX price above is " + (live ? "delayed ~15 min" : "the last close") +
+    "The TSX price above is " + (tsxOpen ? "delayed ~15 min" : "the last close") +
     " and is the one trades use.)";
 }
-function marketOpenET() {
+/* Per-exchange holiday + early-close calendars (Eastern Time).
+   US dates: NYSE Group 2026-2028 holiday/early-closing calendar.
+   TSX dates: TMX/TSX calendar for 2026-2027 (the years TMX has
+   published; refresh this list when TMX publishes 2028).
+   The two exchanges close on different days — e.g. Mon Dec 28, 2026
+   the TSX is closed (Boxing Day in lieu) while US markets are open,
+   and Fri Dec 24, 2027 US markets are closed (Christmas observed)
+   while the TSX trades a shortened day — so market state must be
+   checked per exchange, never from weekday/hours alone. */
+const MARKET_CLOSED_DAYS = {
+  US: new Set([
+    /* 2026 */ "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03",
+    "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07",
+    "2026-11-26", "2026-12-25",
+    /* 2027 */ "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26",
+    "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06",
+    "2027-11-25", "2027-12-24",
+    /* 2028 (no New Year's Day holiday: Jan 1, 2028 is a Saturday) */
+    "2028-01-17", "2028-02-21", "2028-04-14", "2028-05-29",
+    "2028-06-19", "2028-07-04", "2028-09-04", "2028-11-23",
+    "2028-12-25"
+  ]),
+  TSX: new Set([
+    /* 2026 */ "2026-01-01", "2026-02-16", "2026-04-03", "2026-05-18",
+    "2026-07-01", "2026-08-03", "2026-09-07", "2026-10-12",
+    "2026-12-25", "2026-12-28",
+    /* 2027 */ "2027-01-01", "2027-02-15", "2027-03-26", "2027-05-24",
+    "2027-07-01", "2027-08-02", "2027-09-06", "2027-10-11",
+    "2027-12-27", "2027-12-28"
+  ])
+};
+/* Days the regular session ends at 1:00pm ET instead of 4:00pm ET. */
+const MARKET_EARLY_CLOSE_DAYS = {
+  US: new Set([
+    "2026-11-27", "2026-12-24", "2027-11-26",
+    "2028-07-03", "2028-11-24"
+  ]),
+  TSX: new Set([
+    "2026-12-24", "2027-12-24"
+  ])
+};
+/* Is the given exchange ("US" or "TSX") in its regular session right
+   now (9:30am-4:00pm ET, or 9:30am-1:00pm ET on an early-close day,
+   never on a weekend or that exchange's holiday)? The optional
+   `when` date exists so tests can check specific days. */
+function marketOpenET(market, when) {
   try {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hour12: false }).formatToParts(new Date());
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "numeric", minute: "numeric", hour12: false }).formatToParts(when || new Date());
     const get = (t) => parts.find((x) => x.type === t).value;
     if (["Sat", "Sun"].includes(get("weekday"))) return false;
-    const mins = Number(get("hour")) * 60 + Number(get("minute"));
-    return mins >= 570 && mins < 960;
+    const dayKey = get("year") + "-" + get("month") + "-" + get("day");
+    const exch = market === "TSX" ? "TSX" : "US";
+    if (MARKET_CLOSED_DAYS[exch].has(dayKey)) return false;
+    const mins = Number(get("hour")) % 24 * 60 + Number(get("minute"));
+    const closeMins = MARKET_EARLY_CLOSE_DAYS[exch].has(dayKey) ? 780 : 960;
+    return mins >= 570 && mins < closeMins;
   } catch { return true; }
 }
 /* A .TO symbol is a Toronto listing priced in CAD no matter what an old
@@ -1935,7 +1989,7 @@ function updateOrderPreview() {
   if (state.orderType === "market") {
     preview.textContent = priceUSD
       ? "Preview: market order for " + qty.toLocaleString() + " × " + item.symbol + " at about " + fmtUSD(priceUSD) +
-        "/share ≈ " + fmtUSD(priceUSD * qty) + " total. " + (marketOpenET() ? "Fills immediately at the current price." : "Market is closed right now — this uses the last close price; in real markets your order would wait for the open.")
+        "/share ≈ " + fmtUSD(priceUSD * qty) + " total. " + (marketOpenET(item.market) ? "Fills immediately at the current price." : "Market is closed right now — this uses the last close price; in real markets your order would wait for the open.")
       : "Preview: no valid quote right now, so a market order can't be placed.";
   } else {
     const trigger = Number($("limitPriceInput").value);
